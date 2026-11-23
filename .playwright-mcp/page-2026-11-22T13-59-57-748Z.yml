@@ -1,0 +1,39 @@
+- generic [ref=f5e3]:
+  - banner:
+    - generic [ref=f5e4]:
+      - generic [ref=f5e6]:
+        - button "Shorts" [ref=f5e7] [cursor=pointer]
+        - button "Videos" [active] [ref=f5e8] [cursor=pointer]
+      - generic [ref=f5e9]: 1 / 20
+    - generic [ref=f5e10]:
+      - button "☰" [ref=f5e11] [cursor=pointer]
+      - button "⛶" [ref=f5e12] [cursor=pointer]
+      - button "🔇" [ref=f5e13] [cursor=pointer]
+  - main [ref=f5e14]:
+    - region "Video Player" [ref=f5e269]:
+      - application [ref=f5e270]
+      - generic:
+        - button "Previous video": 
+        - button "Next video": 
+        - button "Pause": 
+        - generic:
+          - button "Unmute": 
+          - generic:
+            - slider "Volume Level":
+              - generic: 
+        - generic: Current Time 0:03
+        - generic [aria-hidden]:
+          - generic: /
+        - generic: Duration 8:55
+        - generic:
+          - slider "Progress Bar":
+            - generic: "Loaded: 12.89%"
+        - text:    ✓  ✓  
+        - button "Fullscreen": 
+      - text: 
+    - generic:
+      - generic: TEENAGE VOICE
+      - generic: Full teenage voice
+      - generic: Ye Kis Shehenshahe Wala Ki Amad Amad Hai Owais Raza Qadri
+      - link "↗" [ref=f5e294] [cursor=pointer]:
+        - /url: https://youtu.be/L28y07B6urk

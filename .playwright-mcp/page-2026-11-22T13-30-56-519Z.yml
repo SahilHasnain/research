@@ -1,0 +1,386 @@
+- generic [ref=f1e3]:
+  - banner [ref=f1e4]:
+    - generic [ref=f1e5]:
+      - generic [ref=f1e6]: ▶
+      - generic [ref=f1e7]:
+        - heading "Naat Shorts" [level=1] [ref=f1e8]
+        - paragraph [ref=f1e9]: Local player · 41 clips
+    - generic [ref=f1e10]:
+      - generic [ref=f1e11]: 20 main
+      - generic [ref=f1e12]: 21 teenage
+      - generic [ref=f1e13]: 1 uploaded
+    - button "Refresh" [ref=f1e14] [cursor=pointer]
+  - generic [ref=f1e15]:
+    - generic "Channel" [ref=f1e16]:
+      - button "All channels" [ref=f1e17] [cursor=pointer]
+      - button "Main" [ref=f1e18] [cursor=pointer]
+      - button "Teenage" [ref=f1e19] [cursor=pointer]
+    - generic "Upload status" [ref=f1e20]:
+      - button "Any status" [ref=f1e21] [cursor=pointer]
+      - button "Uploaded" [ref=f1e22] [cursor=pointer]
+      - button "Local only" [ref=f1e23] [cursor=pointer]
+    - textbox "Search title, job id, file… ( / )" [ref=f1e24]:
+      - /placeholder: Search title, job id, file…  ( / )
+    - generic [ref=f1e25]: 2 / 21
+    - button "Keys" [ref=f1e26] [cursor=pointer]
+  - main [ref=f1e27]:
+    - generic [ref=f1e29]:
+      - generic [ref=f1e30] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e31]: TEENAGE VOICE
+        - button "⛶" [ref=f1e32] [cursor=pointer]
+        - button "🔇" [ref=f1e33] [cursor=pointer]
+      - button "‹" [ref=f1e34] [cursor=pointer]
+      - button "›" [active] [ref=f1e35] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: Last minute
+          - generic [ref=f1e36]: Local only
+        - generic "Ye Kis Shehenshahe Wala Ki Amad Amad Hai Owais Raza Qadri"
+        - generic:
+          - generic: wcsbmirweDU
+          - generic: 3.1 MB
+          - generic: resumed 0:35
+        - generic "cut/wcsbmirweDU - Ye Kis Shehenshahe Wala Ki Amad Amad Hai Owais Raza Qadri [teenage voice] - short end.mp4"
+    - generic [ref=f1e39]:
+      - generic [ref=f1e40] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e41]: TEENAGE VOICE
+        - button "⛶" [ref=f1e42] [cursor=pointer]
+        - button "🔇" [ref=f1e43] [cursor=pointer]
+      - button "‹" [ref=f1e44] [cursor=pointer]
+      - button "›" [ref=f1e45] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: First minute
+          - generic [ref=f1e46]: Local only
+        - generic "Ye Kis Shehenshahe Wala Ki Amad Amad Hai Owais Raza Qadri"
+        - generic:
+          - generic: wcsbmirweDU
+          - generic: 3.8 MB
+          - generic: resumed 0:23
+        - generic "cut/wcsbmirweDU - Ye Kis Shehenshahe Wala Ki Amad Amad Hai Owais Raza Qadri [teenage voice] - short start.mp4"
+    - generic [ref=f1e69]:
+      - generic [ref=f1e70] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e71]: TEENAGE VOICE
+        - button "⛶" [ref=f1e72] [cursor=pointer]
+        - button "🔇" [ref=f1e73] [cursor=pointer]
+      - button "‹" [ref=f1e74] [cursor=pointer]
+      - button "›" [ref=f1e75] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: Last minute
+          - generic [ref=f1e76]: Local only
+        - generic "Owais Raza Qadri Guzre Jis Raah Se Official Video"
+        - generic:
+          - generic: oOsQjmvoj3o
+          - generic: 2.9 MB
+        - generic "cut/oOsQjmvoj3o - Owais Raza Qadri Guzre Jis Raah Se Official Video [teenage voice] - short end.mp4"
+    - generic [ref=f1e79]:
+      - generic [ref=f1e80] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e81]: TEENAGE VOICE
+        - button "⛶" [ref=f1e82] [cursor=pointer]
+        - button "🔇" [ref=f1e83] [cursor=pointer]
+      - button "‹" [ref=f1e84] [cursor=pointer]
+      - button "›" [ref=f1e85] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: First minute
+          - generic [ref=f1e86]: Local only
+        - generic "Owais Raza Qadri Guzre Jis Raah Se Official Video"
+        - generic:
+          - generic: oOsQjmvoj3o
+          - generic: 3.5 MB
+        - generic "cut/oOsQjmvoj3o - Owais Raza Qadri Guzre Jis Raah Se Official Video [teenage voice] - short start.mp4"
+    - generic [ref=f1e109]:
+      - generic [ref=f1e110] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e111]: TEENAGE VOICE
+        - button "⛶" [ref=f1e112] [cursor=pointer]
+        - button "🔇" [ref=f1e113] [cursor=pointer]
+      - button "‹" [ref=f1e114] [cursor=pointer]
+      - button "›" [ref=f1e115] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: Last minute
+          - generic [ref=f1e116]: Local only
+        - generic "Tu Shamm e Risalat Hai - Alam Tera Parwana - Owais Raza Qadri - 2025"
+        - generic:
+          - generic: tsOgTlK9ZH8
+          - generic: 3.0 MB
+        - generic "cut/tsOgTlK9ZH8 - Tu Shamm e Risalat Hai - Alam Tera Parwana - Owais Raza Qadri - 2025 [teenage voice] - short end.mp4"
+    - generic [ref=f1e119]:
+      - generic [ref=f1e120] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e121]: TEENAGE VOICE
+        - button "⛶" [ref=f1e122] [cursor=pointer]
+        - button "🔇" [ref=f1e123] [cursor=pointer]
+      - button "‹" [ref=f1e124] [cursor=pointer]
+      - button "›" [ref=f1e125] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: First minute
+          - generic [ref=f1e126]: Local only
+        - generic "Tu Shamm e Risalat Hai - Alam Tera Parwana - Owais Raza Qadri - 2025"
+        - generic:
+          - generic: tsOgTlK9ZH8
+          - generic: 3.6 MB
+        - generic "cut/tsOgTlK9ZH8 - Tu Shamm e Risalat Hai - Alam Tera Parwana - Owais Raza Qadri - 2025 [teenage voice] - short start.mp4"
+    - generic [ref=f1e149]:
+      - generic [ref=f1e150] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e151]: TEENAGE VOICE
+        - button "⛶" [ref=f1e152] [cursor=pointer]
+        - button "🔇" [ref=f1e153] [cursor=pointer]
+      - button "‹" [ref=f1e154] [cursor=pointer]
+      - button "›" [ref=f1e155] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: Last minute
+          - generic [ref=f1e156]: Local only
+        - generic "Har Waqt Tasawwur Mein Madinay ki Gali - Muhammad Owais Raza Qadri - New Style Full HD 2019"
+        - generic:
+          - generic: dgAWSPTbmUs
+          - generic: 5.0 MB
+        - generic "cut/dgAWSPTbmUs - Har Waqt Tasawwur Mein Madinay ki Gali - Muhammad Owais Raza Qadri - New Style Full HD 2019 [teenage voice] - short end.mp4"
+    - generic [ref=f1e159]:
+      - generic [ref=f1e160] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e161]: TEENAGE VOICE
+        - button "⛶" [ref=f1e162] [cursor=pointer]
+        - button "🔇" [ref=f1e163] [cursor=pointer]
+      - button "‹" [ref=f1e164] [cursor=pointer]
+      - button "›" [ref=f1e165] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: First minute
+          - generic [ref=f1e166]: Local only
+        - generic "Har Waqt Tasawwur Mein Madinay ki Gali - Muhammad Owais Raza Qadri - New Style Full HD 2019"
+        - generic:
+          - generic: dgAWSPTbmUs
+          - generic: 5.0 MB
+        - generic "cut/dgAWSPTbmUs - Har Waqt Tasawwur Mein Madinay ki Gali - Muhammad Owais Raza Qadri - New Style Full HD 2019 [teenage voice] - short start.mp4"
+    - generic [ref=f1e189]:
+      - generic [ref=f1e190] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e191]: TEENAGE VOICE
+        - button "⛶" [ref=f1e192] [cursor=pointer]
+        - button "🔇" [ref=f1e193] [cursor=pointer]
+      - button "‹" [ref=f1e194] [cursor=pointer]
+      - button "›" [ref=f1e195] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: Last minute
+          - generic [ref=f1e196]: Local only
+        - generic "Owais Raza Qadri Bakhte Khufta Ne Official Video Heart Touching Naat"
+        - generic:
+          - generic: ksUfFoCaRVU
+          - generic: 4.2 MB
+        - generic "cut/ksUfFoCaRVU - Owais Raza Qadri Bakhte Khufta Ne Official Video Heart Touching Naat [teenage voice] - short end.mp4"
+    - generic [ref=f1e199]:
+      - generic [ref=f1e200] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e201]: TEENAGE VOICE
+        - button "⛶" [ref=f1e202] [cursor=pointer]
+        - button "🔇" [ref=f1e203] [cursor=pointer]
+      - button "‹" [ref=f1e204] [cursor=pointer]
+      - button "›" [ref=f1e205] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: First minute
+          - generic [ref=f1e206]: Local only
+        - generic "Owais Raza Qadri Bakhte Khufta Ne Official Video Heart Touching Naat"
+        - generic:
+          - generic: ksUfFoCaRVU
+          - generic: 4.2 MB
+        - generic "cut/ksUfFoCaRVU - Owais Raza Qadri Bakhte Khufta Ne Official Video Heart Touching Naat [teenage voice] - short start.mp4"
+    - generic [ref=f1e229]:
+      - generic [ref=f1e230] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e231]: TEENAGE VOICE
+        - button "⛶" [ref=f1e232] [cursor=pointer]
+        - button "🔇" [ref=f1e233] [cursor=pointer]
+      - button "‹" [ref=f1e234] [cursor=pointer]
+      - button "›" [ref=f1e235] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: Last minute
+          - generic [ref=f1e236]: Local only
+        - generic "Owais Raza Qadri Lutf Unka Aam Ho Hi Jayega Official Video"
+        - generic:
+          - generic: GfnLWSgiJuE
+          - generic: 3.6 MB
+        - generic "cut/GfnLWSgiJuE - Owais Raza Qadri Lutf Unka Aam Ho Hi Jayega Official Video [teenage voice] - short end.mp4"
+    - generic [ref=f1e239]:
+      - generic [ref=f1e240] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e241]: TEENAGE VOICE
+        - button "⛶" [ref=f1e242] [cursor=pointer]
+        - button "🔇" [ref=f1e243] [cursor=pointer]
+      - button "‹" [ref=f1e244] [cursor=pointer]
+      - button "›" [ref=f1e245] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: First minute
+          - generic [ref=f1e246]: Local only
+        - generic "Owais Raza Qadri Lutf Unka Aam Ho Hi Jayega Official Video"
+        - generic:
+          - generic: GfnLWSgiJuE
+          - generic: 3.9 MB
+        - generic "cut/GfnLWSgiJuE - Owais Raza Qadri Lutf Unka Aam Ho Hi Jayega Official Video [teenage voice] - short start.mp4"
+    - generic [ref=f1e269]:
+      - generic [ref=f1e270] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e271]: TEENAGE VOICE
+        - button "⛶" [ref=f1e272] [cursor=pointer]
+        - button "🔇" [ref=f1e273] [cursor=pointer]
+      - button "‹" [ref=f1e274] [cursor=pointer]
+      - button "›" [ref=f1e275] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: Last minute
+          - generic [ref=f1e276]: Local only
+        - generic "Owais Raza Qadri Uthado Parda Official Video"
+        - generic:
+          - generic: H2XbXpI5fsc
+          - generic: 2.9 MB
+        - generic "cut/H2XbXpI5fsc - Owais Raza Qadri Uthado Parda Official Video [teenage voice] - short end.mp4"
+    - generic [ref=f1e279]:
+      - generic [ref=f1e280] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e281]: TEENAGE VOICE
+        - button "⛶" [ref=f1e282] [cursor=pointer]
+        - button "🔇" [ref=f1e283] [cursor=pointer]
+      - button "‹" [ref=f1e284] [cursor=pointer]
+      - button "›" [ref=f1e285] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: First minute
+          - generic [ref=f1e286]: Local only
+        - generic "Owais Raza Qadri Uthado Parda Official Video"
+        - generic:
+          - generic: H2XbXpI5fsc
+          - generic: 3.6 MB
+        - generic "cut/H2XbXpI5fsc - Owais Raza Qadri Uthado Parda Official Video [teenage voice] - short start.mp4"
+    - generic [ref=f1e309]:
+      - generic [ref=f1e310] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e311]: TEENAGE VOICE
+        - button "⛶" [ref=f1e312] [cursor=pointer]
+        - button "🔇" [ref=f1e313] [cursor=pointer]
+      - button "‹" [ref=f1e314] [cursor=pointer]
+      - button "›" [ref=f1e315] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: Last minute
+          - generic [ref=f1e316]: Local only
+        - generic "Owais Raza Qadri Pul Se Utaro Official Video"
+        - generic:
+          - generic: gcAONpALCuo
+          - generic: 4.7 MB
+        - generic "cut/gcAONpALCuo - Owais Raza Qadri Pul Se Utaro Official Video [teenage voice] - short end.mp4"
+    - generic [ref=f1e319]:
+      - generic [ref=f1e320] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e321]: TEENAGE VOICE
+        - button "⛶" [ref=f1e322] [cursor=pointer]
+        - button "🔇" [ref=f1e323] [cursor=pointer]
+      - button "‹" [ref=f1e324] [cursor=pointer]
+      - button "›" [ref=f1e325] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: First minute
+          - generic [ref=f1e326]: Local only
+        - generic "Owais Raza Qadri Pul Se Utaro Official Video"
+        - generic:
+          - generic: gcAONpALCuo
+          - generic: 4.7 MB
+        - generic "cut/gcAONpALCuo - Owais Raza Qadri Pul Se Utaro Official Video [teenage voice] - short start.mp4"
+    - generic [ref=f1e349]:
+      - generic [ref=f1e350] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e351]: TEENAGE VOICE
+        - button "⛶" [ref=f1e352] [cursor=pointer]
+        - button "🔇" [ref=f1e353] [cursor=pointer]
+      - button "‹" [ref=f1e354] [cursor=pointer]
+      - button "›" [ref=f1e355] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: Last minute
+          - generic [ref=f1e356]: Local only
+        - generic "Munawar Meri Ankho Ko 4K Naat 4k video Ultra Hd Naat"
+        - generic:
+          - generic: AYh8SEMNZoI
+          - generic: 3.7 MB
+        - generic "cut/AYh8SEMNZoI - Munawar Meri Ankho Ko 4K Naat 4k video Ultra Hd Naat [teenage voice] - short end.mp4"
+    - generic [ref=f1e359]:
+      - generic [ref=f1e360] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e361]: TEENAGE VOICE
+        - button "⛶" [ref=f1e362] [cursor=pointer]
+        - button "🔇" [ref=f1e363] [cursor=pointer]
+      - button "‹" [ref=f1e364] [cursor=pointer]
+      - button "›" [ref=f1e365] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: First minute
+          - generic [ref=f1e366]: Local only
+        - generic "Munawar Meri Ankho Ko 4K Naat 4k video Ultra Hd Naat"
+        - generic:
+          - generic: AYh8SEMNZoI
+          - generic: 4.2 MB
+        - generic "cut/AYh8SEMNZoI - Munawar Meri Ankho Ko 4K Naat 4k video Ultra Hd Naat [teenage voice] - short start.mp4"
+    - generic [ref=f1e389]:
+      - generic [ref=f1e390] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e391]: TEENAGE VOICE
+        - button "⛶" [ref=f1e392] [cursor=pointer]
+        - button "🔇" [ref=f1e393] [cursor=pointer]
+      - button "‹" [ref=f1e394] [cursor=pointer]
+      - button "›" [ref=f1e395] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: Last minute
+          - generic [ref=f1e396]: Local only
+        - generic "Chamane Taiba Main Sumbul Jo By Owais Raza Qadri Rang E Raza 2017"
+        - generic:
+          - generic: srfRvUhtm2g
+          - generic: 3.6 MB
+        - generic "cut/srfRvUhtm2g - Chamane Taiba Main Sumbul Jo By Owais Raza Qadri Rang E Raza 2017 [teenage voice] - short end.mp4"
+    - generic [ref=f1e399]:
+      - generic [ref=f1e400] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e401]: TEENAGE VOICE
+        - button "⛶" [ref=f1e402] [cursor=pointer]
+        - button "🔇" [ref=f1e403] [cursor=pointer]
+      - button "‹" [ref=f1e404] [cursor=pointer]
+      - button "›" [ref=f1e405] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: First minute
+          - generic [ref=f1e406]: Local only
+        - generic "Chamane Taiba Main Sumbul Jo By Owais Raza Qadri Rang E Raza 2017"
+        - generic:
+          - generic: srfRvUhtm2g
+          - generic: 4.2 MB
+        - generic "cut/srfRvUhtm2g - Chamane Taiba Main Sumbul Jo By Owais Raza Qadri Rang E Raza 2017 [teenage voice] - short start.mp4"
+    - generic [ref=f1e429]:
+      - generic [ref=f1e430] [cursor=pointer]
+      - generic:
+        - generic [ref=f1e431]: TEENAGE VOICE
+        - button "⛶" [ref=f1e432] [cursor=pointer]
+        - button "🔇" [ref=f1e433] [cursor=pointer]
+      - button "‹" [ref=f1e434] [cursor=pointer]
+      - button "›" [ref=f1e435] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: Custom 5:33-6:29
+          - link "Uploaded ↗" [ref=f1e436] [cursor=pointer]:
+            - /url: https://youtu.be/uqmXZtIC9_8
+        - generic "Tu Shamm e Risalat Hai - Alam Tera Parwana - Owais Raza Qadri - 2025"
+        - generic:
+          - generic: tsOgTlK9ZH8
+          - generic: 3.0 MB
+        - generic "cut/tsOgTlK9ZH8 - Tu Shamm e Risalat Hai - Alam Tera Parwana - Owais Raza Qadri - 2025 - custom 5m33s-6m29s.mp4"
