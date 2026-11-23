@@ -1,0 +1,389 @@
+- generic [ref=f7e3]:
+  - banner:
+    - generic [ref=f7e4]:
+      - generic [ref=f7e6]:
+        - button "Shorts" [active] [ref=f7e7] [cursor=pointer]
+        - button "Videos" [ref=f7e8] [cursor=pointer]
+      - generic [ref=f7e9]: 1 / 41
+    - generic [ref=f7e10]:
+      - button "☰" [ref=f7e11] [cursor=pointer]
+      - button "⛶" [ref=f7e12] [cursor=pointer]
+      - button "🔇" [ref=f7e13] [cursor=pointer]
+  - main [ref=f7e14]:
+    - generic [ref=f7e297]:
+      - generic [ref=f7e298] [cursor=pointer]
+      - button "‹" [ref=f7e299] [cursor=pointer]
+      - button "›" [ref=f7e300] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: Last minute
+        - generic "Ye Kis Shehenshahe Wala Ki Amad Amad Hai Owais Raza Qadri"
+        - generic: resumed 0:18
+    - generic [ref=f7e304]:
+      - generic [ref=f7e305] [cursor=pointer]
+      - button "‹" [ref=f7e306] [cursor=pointer]
+      - button "›" [ref=f7e307] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: First minute
+        - generic "Ye Kis Shehenshahe Wala Ki Amad Amad Hai Owais Raza Qadri"
+    - generic [ref=f7e310]:
+      - generic [ref=f7e311] [cursor=pointer]
+      - button "‹" [ref=f7e312] [cursor=pointer]
+      - button "›" [ref=f7e313] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: Last minute
+        - generic "Ye Kis Shehenshahe Wala Ki Amad Amad Hai Owais Raza Qadri"
+    - generic [ref=f7e316]:
+      - generic [ref=f7e317] [cursor=pointer]
+      - button "‹" [ref=f7e318] [cursor=pointer]
+      - button "›" [ref=f7e319] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: First minute
+        - generic "Ye Kis Shehenshahe Wala Ki Amad Amad Hai Owais Raza Qadri"
+    - generic [ref=f7e322]:
+      - generic [ref=f7e323] [cursor=pointer]
+      - button "‹" [ref=f7e324] [cursor=pointer]
+      - button "›" [ref=f7e325] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: Last minute
+        - generic "Owais Raza Qadri Guzre Jis Raah Se Official Video"
+    - generic [ref=f7e328]:
+      - generic [ref=f7e329] [cursor=pointer]
+      - button "‹" [ref=f7e330] [cursor=pointer]
+      - button "›" [ref=f7e331] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: First minute
+        - generic "Owais Raza Qadri Guzre Jis Raah Se Official Video"
+    - generic [ref=f7e334]:
+      - generic [ref=f7e335] [cursor=pointer]
+      - button "‹" [ref=f7e336] [cursor=pointer]
+      - button "›" [ref=f7e337] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: Last minute
+        - generic "Owais Raza Qadri Guzre Jis Raah Se Official Video"
+    - generic [ref=f7e340]:
+      - generic [ref=f7e341] [cursor=pointer]
+      - button "‹" [ref=f7e342] [cursor=pointer]
+      - button "›" [ref=f7e343] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: First minute
+        - generic "Owais Raza Qadri Guzre Jis Raah Se Official Video"
+        - generic: resumed 1:00
+    - generic [ref=f7e347]:
+      - generic [ref=f7e348] [cursor=pointer]
+      - button "‹" [ref=f7e349] [cursor=pointer]
+      - button "›" [ref=f7e350] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: Last minute
+        - generic "Tu Shamm e Risalat Hai - Alam Tera Parwana - Owais Raza Qadri - 2025"
+    - generic [ref=f7e353]:
+      - generic [ref=f7e354] [cursor=pointer]
+      - button "‹" [ref=f7e355] [cursor=pointer]
+      - button "›" [ref=f7e356] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: First minute
+        - generic "Tu Shamm e Risalat Hai - Alam Tera Parwana - Owais Raza Qadri - 2025"
+    - generic [ref=f7e359]:
+      - generic [ref=f7e360] [cursor=pointer]
+      - button "‹" [ref=f7e361] [cursor=pointer]
+      - button "›" [ref=f7e362] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: Last minute
+        - generic "Tu Shamm e Risalat Hai - Alam Tera Parwana - Owais Raza Qadri - 2025"
+    - generic [ref=f7e365]:
+      - generic [ref=f7e366] [cursor=pointer]
+      - button "‹" [ref=f7e367] [cursor=pointer]
+      - button "›" [ref=f7e368] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: First minute
+        - generic "Tu Shamm e Risalat Hai - Alam Tera Parwana - Owais Raza Qadri - 2025"
+    - generic [ref=f7e371]:
+      - generic [ref=f7e372] [cursor=pointer]
+      - button "‹" [ref=f7e373] [cursor=pointer]
+      - button "›" [ref=f7e374] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: Last minute
+        - generic "Har Waqt Tasawwur Mein Madinay ki Gali - Muhammad Owais Raza Qadri - New Style Full HD 2019"
+    - generic [ref=f7e377]:
+      - generic [ref=f7e378] [cursor=pointer]
+      - button "‹" [ref=f7e379] [cursor=pointer]
+      - button "›" [ref=f7e380] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: First minute
+        - generic "Har Waqt Tasawwur Mein Madinay ki Gali - Muhammad Owais Raza Qadri - New Style Full HD 2019"
+    - generic [ref=f7e383]:
+      - generic [ref=f7e384] [cursor=pointer]
+      - button "‹" [ref=f7e385] [cursor=pointer]
+      - button "›" [ref=f7e386] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: Last minute
+        - generic "Har Waqt Tasawwur Mein Madinay ki Gali - Muhammad Owais Raza Qadri - New Style Full HD 2019"
+        - generic: resumed 1:00
+    - generic [ref=f7e390]:
+      - generic [ref=f7e391] [cursor=pointer]
+      - button "‹" [ref=f7e392] [cursor=pointer]
+      - button "›" [ref=f7e393] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: First minute
+        - generic "Har Waqt Tasawwur Mein Madinay ki Gali - Muhammad Owais Raza Qadri - New Style Full HD 2019"
+        - generic: resumed 1:00
+    - generic [ref=f7e397]:
+      - generic [ref=f7e398] [cursor=pointer]
+      - button "‹" [ref=f7e399] [cursor=pointer]
+      - button "›" [ref=f7e400] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: Last minute
+        - generic "Owais Raza Qadri Bakhte Khufta Ne Official Video Heart Touching Naat"
+    - generic [ref=f7e403]:
+      - generic [ref=f7e404] [cursor=pointer]
+      - button "‹" [ref=f7e405] [cursor=pointer]
+      - button "›" [ref=f7e406] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: First minute
+        - generic "Owais Raza Qadri Bakhte Khufta Ne Official Video Heart Touching Naat"
+    - generic [ref=f7e409]:
+      - generic [ref=f7e410] [cursor=pointer]
+      - button "‹" [ref=f7e411] [cursor=pointer]
+      - button "›" [ref=f7e412] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: Last minute
+        - generic "Owais Raza Qadri Bakhte Khufta Ne Official Video Heart Touching Naat"
+    - generic [ref=f7e415]:
+      - generic [ref=f7e416] [cursor=pointer]
+      - button "‹" [ref=f7e417] [cursor=pointer]
+      - button "›" [ref=f7e418] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: First minute
+        - generic "Owais Raza Qadri Bakhte Khufta Ne Official Video Heart Touching Naat"
+        - generic: resumed 1:00
+    - generic [ref=f7e422]:
+      - generic [ref=f7e423] [cursor=pointer]
+      - button "‹" [ref=f7e424] [cursor=pointer]
+      - button "›" [ref=f7e425] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: Last minute
+        - generic "Owais Raza Qadri Lutf Unka Aam Ho Hi Jayega Official Video"
+    - generic [ref=f7e428]:
+      - generic [ref=f7e429] [cursor=pointer]
+      - button "‹" [ref=f7e430] [cursor=pointer]
+      - button "›" [ref=f7e431] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: First minute
+        - generic "Owais Raza Qadri Lutf Unka Aam Ho Hi Jayega Official Video"
+    - generic [ref=f7e434]:
+      - generic [ref=f7e435] [cursor=pointer]
+      - button "‹" [ref=f7e436] [cursor=pointer]
+      - button "›" [ref=f7e437] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: Last minute
+        - generic "Owais Raza Qadri Lutf Unka Aam Ho Hi Jayega Official Video"
+    - generic [ref=f7e440]:
+      - generic [ref=f7e441] [cursor=pointer]
+      - button "‹" [ref=f7e442] [cursor=pointer]
+      - button "›" [ref=f7e443] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: First minute
+        - generic "Owais Raza Qadri Lutf Unka Aam Ho Hi Jayega Official Video"
+    - generic [ref=f7e446]:
+      - generic [ref=f7e447] [cursor=pointer]
+      - button "‹" [ref=f7e448] [cursor=pointer]
+      - button "›" [ref=f7e449] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: Last minute
+        - generic "Owais Raza Qadri Uthado Parda Official Video"
+    - generic [ref=f7e452]:
+      - generic [ref=f7e453] [cursor=pointer]
+      - button "‹" [ref=f7e454] [cursor=pointer]
+      - button "›" [ref=f7e455] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: First minute
+        - generic "Owais Raza Qadri Uthado Parda Official Video"
+    - generic [ref=f7e458]:
+      - generic [ref=f7e459] [cursor=pointer]
+      - button "‹" [ref=f7e460] [cursor=pointer]
+      - button "›" [ref=f7e461] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: Last minute
+        - generic "Owais Raza Qadri Uthado Parda Official Video"
+    - generic [ref=f7e464]:
+      - generic [ref=f7e465] [cursor=pointer]
+      - button "‹" [ref=f7e466] [cursor=pointer]
+      - button "›" [ref=f7e467] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: First minute
+        - generic "Owais Raza Qadri Uthado Parda Official Video"
+    - generic [ref=f7e470]:
+      - generic [ref=f7e471] [cursor=pointer]
+      - button "‹" [ref=f7e472] [cursor=pointer]
+      - button "›" [ref=f7e473] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: Last minute
+        - generic "Owais Raza Qadri Pul Se Utaro Official Video"
+    - generic [ref=f7e476]:
+      - generic [ref=f7e477] [cursor=pointer]
+      - button "‹" [ref=f7e478] [cursor=pointer]
+      - button "›" [ref=f7e479] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: First minute
+        - generic "Owais Raza Qadri Pul Se Utaro Official Video"
+    - generic [ref=f7e482]:
+      - generic [ref=f7e483] [cursor=pointer]
+      - button "‹" [ref=f7e484] [cursor=pointer]
+      - button "›" [ref=f7e485] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: Last minute
+        - generic "Owais Raza Qadri Pul Se Utaro Official Video"
+    - generic [ref=f7e488]:
+      - generic [ref=f7e489] [cursor=pointer]
+      - button "‹" [ref=f7e490] [cursor=pointer]
+      - button "›" [ref=f7e491] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: First minute
+        - generic "Owais Raza Qadri Pul Se Utaro Official Video"
+    - generic [ref=f7e494]:
+      - generic [ref=f7e495] [cursor=pointer]
+      - button "‹" [ref=f7e496] [cursor=pointer]
+      - button "›" [ref=f7e497] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: Last minute
+        - generic "Munawar Meri Ankho Ko 4K Naat 4k video Ultra Hd Naat"
+    - generic [ref=f7e500]:
+      - generic [ref=f7e501] [cursor=pointer]
+      - button "‹" [ref=f7e502] [cursor=pointer]
+      - button "›" [ref=f7e503] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: First minute
+        - generic "Munawar Meri Ankho Ko 4K Naat 4k video Ultra Hd Naat"
+    - generic [ref=f7e506]:
+      - generic [ref=f7e507] [cursor=pointer]
+      - button "‹" [ref=f7e508] [cursor=pointer]
+      - button "›" [ref=f7e509] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: Last minute
+        - generic "Munawar Meri Ankho Ko 4K Naat 4k video Ultra Hd Naat"
+    - generic [ref=f7e512]:
+      - generic [ref=f7e513] [cursor=pointer]
+      - button "‹" [ref=f7e514] [cursor=pointer]
+      - button "›" [ref=f7e515] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: First minute
+        - generic "Munawar Meri Ankho Ko 4K Naat 4k video Ultra Hd Naat"
+    - generic [ref=f7e518]:
+      - generic [ref=f7e519] [cursor=pointer]
+      - button "‹" [ref=f7e520] [cursor=pointer]
+      - button "›" [ref=f7e521] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: Last minute
+        - generic "Chamane Taiba Main Sumbul Jo By Owais Raza Qadri Rang E Raza 2017"
+    - generic [ref=f7e524]:
+      - generic [ref=f7e525] [cursor=pointer]
+      - button "‹" [ref=f7e526] [cursor=pointer]
+      - button "›" [ref=f7e527] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: First minute
+        - generic "Chamane Taiba Main Sumbul Jo By Owais Raza Qadri Rang E Raza 2017"
+    - generic [ref=f7e530]:
+      - generic [ref=f7e531] [cursor=pointer]
+      - button "‹" [ref=f7e532] [cursor=pointer]
+      - button "›" [ref=f7e533] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: Last minute
+        - generic "Chamane Taiba Main Sumbul Jo By Owais Raza Qadri Rang E Raza 2017"
+    - generic [ref=f7e536]:
+      - generic [ref=f7e537] [cursor=pointer]
+      - button "‹" [ref=f7e538] [cursor=pointer]
+      - button "›" [ref=f7e539] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: NO EXPLANATION
+          - generic: First minute
+        - generic "Chamane Taiba Main Sumbul Jo By Owais Raza Qadri Rang E Raza 2017"
+    - generic [ref=f7e542]:
+      - generic [ref=f7e543] [cursor=pointer]
+      - button "‹" [ref=f7e544] [cursor=pointer]
+      - button "›" [ref=f7e545] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic: TEENAGE VOICE
+          - generic: Custom 5:33-6:29
+          - link "↗" [ref=f7e546] [cursor=pointer]:
+            - /url: https://youtu.be/uqmXZtIC9_8
+        - generic "Tu Shamm e Risalat Hai - Alam Tera Parwana - Owais Raza Qadri - 2025"
+        - generic: resumed 0:08

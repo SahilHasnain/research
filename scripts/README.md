@@ -3,31 +3,90 @@
 Everything runs from this repo; the `naat-collection/apps/ai-service` code is used
 only over HTTP (no changes there).
 
+## Quick commands (npm)
+
+`package.json` exposes shortcuts for all common commands. Pass extra arguments
+after `--`:
+
+```bash
+npm run start                       # full processor (playlist sync + drain queue)
+npm run once                        # one job only
+npm run queue                       # status overview
+npm run add -- https://youtu.be/... # enqueue a video
+npm run playlist:sync               # import the configured playlist now
+npm run reprocess                   # local re-detect/re-cut, no YouTube changes
+npm run short                       # interactive custom Short (any time range)
+npm run shorts                      # preview automatic Shorts uploads (dry run)
+npm run shorts:upload               # actually upload them
+npm run replace                     # preview old-video replacement (dry run)
+npm run replace:upload              # publish rebuilt videos + retire old ones
+npm run maintenance                 # one manual daily-maintenance run
+npm run task:status                 # Windows scheduled-task status
+npm run --                          # list every available shortcut
+```
+
+Commands without a `:upload`/`--confirm` suffix never change YouTube. See the
+sections below for full details.
+
 ## Flow
 
+0. If a playlist is configured (`queue/playlist.json`), `yt-dlp` enumerates it in
+   playlist order and every downloadable video is added to the queue. Already
+   queued videos are skipped; private/deleted entries are ignored. This happens
+   automatically at the start of every processor run.
 1. `yt-dlp` downloads the best audio → `download/<id>.mp3`
 2. Audio is POSTed (multipart) to `http://localhost:8000/detect-segments`
    → explanation ("speech") segments saved to `download/<id>.detect.json`
 3. Video is downloaded (max 1080p, merged mp4) → `download/<id>.mp4`
 4. The **same** detected segments are removed from the video (and optionally audio)
-   → `cut/<id> - <title>.mp4`
+   → `cut/<id> - <title>.mp4`. **If no explanation segments were detected**
+   (`speechSegments` is empty), cutting is skipped and the original
+   `download/<id>.mp4` is used as-is for every remaining step (the job is flagged
+   `noExplanationSegments: true`).
 5. MP3s are deleted; the detection JSON is kept so more clips can be cut later
    without re-running the model.
-6. The cut video is uploaded to YouTube (main channel, public) with a
+6. That video is uploaded to YouTube (main channel, public) with a
    **band-styled thumbnail** (the original artwork + "NO EXPLANATION") and the
    Play Store comment; the URL is stored in `queue/jobs.json` as `youtubeUrl`.
+   **Skipped for no-explanation jobs.**
 7. A comment is left on the **original** naat video pointing at that upload
-   (see [Source video comment](#source-video-comment)).
-8. The teenage-voice version is generated from the cut audio (+6 semitones) and
+   (see [Source video comment](#source-video-comment)). **Also skipped for
+   no-explanation jobs** — there is no main upload to link to.
+8. The teenage-voice version is generated from the video's audio (+6 semitones) and
    uploaded to the **teenage channel** as a still-image video with the
    "TEENAGE VOICE" band artwork (see [Teenage voice upload](#teenage-voice-upload)).
+9. A comment is added to the **teenage upload** linking back to the main
+   `[No Explanation]` version (see [Teenage link-back comment](#teenage-link-back-comment)).
+10. Two 60s vertical **Shorts** (start/end) are built from each video locally;
+    uploading them is a separate opt-in step (see [60-second Shorts](#60-second-shorts)).
+
+### No explanation detected
+
+When the AI service reports an empty `speechSegments` array:
+
+- nothing is cut; the original downloaded video (with its original audio) is used
+- no `cut/<id> - <title>.mp4` is created and the downloaded source is not deleted
+- **the main channel upload is skipped** (nothing was removed, so there is no
+  "[No Explanation]" video to publish)
+- **the source-video comment is skipped** (it links to the main upload)
+- **only the teenage version** is built from the original audio and uploaded to
+  the teenage channel
+- its link-back comment is skipped too (no main video exists to point at)
+
+Detection still runs exactly as before — only the cut and main-upload steps are
+bypassed. The job is flagged `noExplanationSegments: true` in `queue/jobs.json`
+and shows `[no explanation — original kept]` in `queue.cjs list`.
 
 ## Commands
 
 ```bash
-node scripts/queue.cjs add <youtube-url>   # enqueue
+node scripts/queue.cjs add <youtube-url>   # enqueue one video
+node scripts/queue.cjs playlist <id|url>   # set the playlist that feeds the queue
+node scripts/queue.cjs playlist sync       # import its videos now
+node scripts/queue.cjs playlist status     # show the configured playlist
+node scripts/queue.cjs playlist off        # disable playlist sync
 node scripts/queue.cjs list                # status overview (shows the YouTube URL)
-node scripts/process-queue.cjs             # drain the queue (cut + upload)
+node scripts/process-queue.cjs             # sync playlist + drain the queue (cut + upload)
 node scripts/process-queue.cjs --one       # single job
 node scripts/process-queue.cjs --videos-only   # backfill video cuts for detected jobs
 node scripts/process-queue.cjs --keep-audio    # also keep mp3 outputs
@@ -35,6 +94,7 @@ node scripts/process-queue.cjs --keep-video    # keep the downloaded source vide
 node scripts/process-queue.cjs --no-upload     # cut only, no YouTube upload
 node scripts/process-queue.cjs --no-source-comment   # upload, don't comment on the source
 node scripts/process-queue.cjs --no-teen              # skip the teenage-voice upload
+node scripts/process-queue.cjs --no-playlist-sync     # skip playlist import for this run
 
 # upload a finished job to the teenage channel by itself
 node scripts/upload-queue-video.cjs <id> --channel teenage [--dry-run]
@@ -73,10 +133,29 @@ Every kept segment gets the same fade treatment as the naat-collection
 
 This makes the joins between segments smooth instead of hard audio jumps.
 
+## Playlist source
+
+Set the playlist once with `node scripts/queue.cjs playlist <playlist-id|url>`.
+The id is stored in `queue/playlist.json`. From then on, every queue run (the
+logon task and each 30-minute run) calls `syncPlaylist()` before processing:
+
+- videos are imported in **playlist order**, all downloadable entries
+- a video id already in `queue/jobs.json` is never queued twice, regardless of
+  its status (pending, done, uploaded, failed)
+- private/deleted/unavailable entries and non-video rows are skipped
+- enumeration uses `yt-dlp --flat-playlist`, so no YouTube API quota is spent
+- new jobs carry `source: "playlist"`, `playlistId` and `playlistPosition` so
+  their origin is traceable
+- a temporary playlist/network failure is logged and ignored — the existing
+  queue still runs
+
+Use `queue.cjs playlist off` to stop auto-sync. `--no-playlist-sync` skips it
+for a single manual run.
+
 ## YouTube upload
 
-Uploads go through `yt/upload-video.cjs` (tokens, duplicate check, receipt,
-Play Store comment) and are driven by `scripts/upload-queue-video.cjs`, which
+Uploads go through `yt/upload-video.cjs` (tokens, receipt, Play Store comment)
+and are driven by `scripts/upload-queue-video.cjs`, which
 builds the metadata from the job and records the result back into
 `queue/jobs.json`.
 
@@ -130,19 +209,24 @@ builds it from the already-cut video, so the explanation is removed here too:
 5. the MP4 is uploaded to the **teenage channel** with
    `upload-queue-video.cjs <id> --channel teenage`: title
    `[Teenage Voice] <title>`, **public**, the same Play Store app comment, and
-   the teen thumbnail. The original/source video is **not** commented on for
-   teenage uploads.
+   the teen thumbnail. The original/source naat video is **not** commented on
+   for teenage uploads.
+6. a **comment is added to the teenage upload** linking back to the main
+   `[No Explanation]` version (see [Teenage link-back comment](#teenage-link-back-comment)).
 
 State lives beside the main upload in `queue/jobs.json`:
 `teenVideoOutput`, `teenThumbPath`, `teenSemitones`, `teenYoutubeUrl`,
 `teenYoutubeVideoId`, `teenUploadedAt`, `teenUploadReceipt`,
-`teenThumbnailSet`, `teenUploadError`.
+`teenThumbnailSet`, `teenUploadError`, `teenCommentStatus`, `teenCommentUrl`,
+`teenCommentId`, `teenCommentError`.
 
 Command and caps:
 
 ```bash
-node scripts/process-queue.cjs --no-teen     # skip the teenage channel
+node scripts/process-queue.cjs --no-teen          # skip the teenage channel
+node scripts/process-queue.cjs --no-teen-comment  # skip only the link-back comment
 node scripts/upload-queue-video.cjs <id> --channel teenage --dry-run
+node scripts/comment-teen-video.cjs <id> --dry-run  # preview the comment text
 ```
 
 - **separate daily budget**: at most **3 teenage uploads per day**
@@ -155,6 +239,31 @@ node scripts/upload-queue-video.cjs <id> --channel teenage --dry-run
 - YouTube has no audio-only uploads, hence the still-image video. The teen MP4
   is small (the image never changes), so the daily budget, not disk, is the
   limit.
+
+## Teenage link-back comment
+
+After every teenage upload, `scripts/comment-teen-video.cjs <id>` posts a comment
+**on the teenage video itself** pointing at the main `[No Explanation]` version.
+It runs automatically as part of the normal flow (unlike the source-video
+comment, this is our own video, so no opt-in env is needed).
+
+- posted by the **main channel** via `yt/comment-external.cjs` with `--channel main`
+  (the teenage video belongs to a different channel, so the "never comment on
+  our own upload" guard does not fire)
+- the duplicate check skips posting if the main channel already has a top-level
+  comment there — a crashed run can never create a second comment
+- text is built by `scripts/lib/teen-comment.cjs`: quotes the naat title, rotates
+  through four phrasings, and contains exactly one link (no hashtags/emoji)
+- **3 comments/day** cap (`NAAT_TEEN_COMMENTS_PER_DAY`) in
+  `queue/teen-comments.json`; deferrals stay `pending` and retry on a later run
+- **skipped for no-explanation jobs** — there is no main upload, so there would
+  be no `[No Explanation]` video to link to
+- `--no-teen-comment` disables it for a run; `--force` / `--dry-run` behave like
+  the source-comment wrapper
+
+Status is stored in `queue/jobs.json` as `teenCommentStatus` (`commented`,
+`skipped`, `pending`) with `teenCommentId`, `teenCommentUrl`, `teenCommentedAt`
+and `teenCommentError`. `queue.cjs list` shows `[teen comment: linked]`.
 
 ## Source video comment
 
@@ -199,6 +308,386 @@ units — negligible next to the 1600-unit upload.
 Note: the AI service container's Appwrite poller currently fails with
 `402 Payment Required — project is in readonly mode`, so the queue-based worker
 path is unusable; the HTTP endpoint still works and is what this pipeline uses.
+
+## Reprocess with an updated model
+
+When the AI model is retrained/replaced, cached detections and the cuts built
+from them are stale. Rebuild the **local** deliverables without touching
+YouTube:
+
+```bash
+node scripts/queue.cjs reprocess all          # every completed, uploaded job
+node scripts/queue.cjs reprocess <id> [id...]  # specific jobs
+node scripts/queue.cjs reprocess status
+node scripts/process-queue.cjs --reprocess --no-playlist-sync
+```
+
+`reprocess all` selects jobs with `status: done` that have a main or teenage
+upload, deletes the cached MP3, detection JSON, cut video and teenage MP4, and
+sets those jobs back to `pending`. The chosen ids are persisted in
+`queue/reprocess.json` so an interrupted run can be resumed.
+
+`--reprocess` runs **only** those ids: it re-downloads audio/video, re-detects
+with the current model, re-cuts the video (or keeps the original when no
+explanation segments are found), and rebuilds the teenage MP4. Uploads, source
+comments, teenage link-back comments and playlist sync are all disabled, so
+`--no-upload`/`--no-playlist-sync` are implicit. YouTube URLs, upload receipts
+and comment states in `queue/jobs.json` are preserved.
+
+Each job is removed from `queue/reprocess.json` only after its files are
+rebuilt; failures stay on the list and retry on the next `--reprocess` run.
+Because detection runs on CPU, reprocessing many long naats can take hours —
+the command is safe to run in the background, and the normal processor lock
+prevents the scheduled task from overlapping it. To publish these rebuilt files
+and remove the old YouTube versions, continue with
+[Replacing the old uploads](#replacing-the-old-uploads-phase-3).
+
+## Replacing the old uploads (phase 3)
+
+After `--reprocess` has rebuilt the local files, you can publish them and retire
+the stale YouTube versions. This is a **separate manual step** — local
+reprocessing never touches YouTube:
+
+```bash
+node scripts/replace-uploads.cjs all            # preview the plan (dry run)
+node scripts/replace-uploads.cjs all --confirm  # upload, relink, delete
+node scripts/replace-uploads.cjs <id> [id...] --confirm
+```
+
+For each job, in this order:
+
+1. upload the rebuilt main video (with the standard thumbnail and Play Store
+   comment). `--replace` allows a second upload but **still obeys the daily cap**;
+2. rewrite the **existing** source-video comment with the new main URL via
+   `yt/update-comment.cjs` — the comment id stays the same, so no duplicate
+   link comment is created;
+3. only if that update succeeded, delete the **old** main video with
+   `yt/delete-video.cjs`;
+4. upload the rebuilt teenage video;
+5. post a fresh link-back comment on the **new** teenage video (the old comment
+   disappears with the old video, so there is nothing to update there);
+6. delete the old teenage video.
+
+Safety:
+
+- every delete uses the id stored in `queue/jobs.json` — no title matching
+- the deleter confirms the video still belongs to the right channel and its
+  title starts with `[No Explanation]` / `[Teenage Voice]`
+- a failed source-comment update blocks deletion of the old main video, so no
+  live comment is ever left pointing at a deleted video
+- before overwriting the live URLs, the old ids and receipts are stashed in the
+  job (`replacedMainVideoId`, `replacedTeenVideoId`, `replacedSourceCommentId`)
+  and the receipts are copied with a `-previous` suffix
+- a partial run is safe to re-run: completed uploads are skipped, the remaining
+  comment update / deletions are retried, and teenage comments are not duplicated
+- `--confirm` is required; without it nothing is changed
+
+Only jobs marked `reprocessedAt` are selected, so newly queued playlist videos
+are never mistaken for replacements. Daily caps still apply (3 main + 3
+teenage), so replacing ~10 jobs takes several days. Jobs already replaced are
+skipped; use `--force` to bypass the caps and that marker. State fields:
+`replacementDoneAt`, `replacementMainUrl`, `replacementTeenUrl`,
+`replacementError`. See [Unattended rollout](#unattended-rollout-daily-task) to
+let the daily task handle this automatically.
+
+## Custom Short from a chosen time range
+
+For a one-off clip from an exact part of a video:
+
+```bash
+node scripts/custom-short.cjs
+```
+
+The command is interactive:
+
+1. choose the channel (`main` or `teenage`);
+2. pick one of that channel's local full videos (by number or part of its title —
+   if several match, you are asked to choose; nothing is guessed);
+3. enter the range as `START-END`, e.g. `5:33-6:29` (also accepts `1:05:33` or
+   plain seconds). Clips must be 2–180 s and inside the video.
+
+It then shows the channel, video, range, output file and final title, and asks
+`Build and upload? [y/N]` before doing anything. The clip is cut from the
+**channel's own video** (main cut for `main`, teenage-voice MP4 for `teenage`),
+center-cropped to 1080x1920, and uploaded publicly. Its description links to the
+**full video first** and the app second; because YouTube comments are capped, the
+only automatic comment is the full video link (no Play Store comment). Title
+format:
+
+```text
+[Teenage Voice] Tu Shamm e Risalat Hai - ... | Short 5:33-6:29
+```
+
+It shares the normal Shorts budget (`queue/short-uploads.json`, 1/channel/day)
+and refuses to build anything when the channel's cap is used. `--dry-run` shows
+the plan without building or uploading; `--force` ignores the cap. Upload
+records are appended to the job's `customShorts` array, and the clip is saved
+in `cut/<id> - <title> - custom <start>-<end>.mp4`.
+
+## Unattended rollout (daily task)
+
+`Naat Maintenance` (installed by `scripts/install-maintenance-task.ps1`) first
+fires at **00:01**, just after the budget files roll over and just before the
+main queue task's :05 run, then repeats every 2 hours as a retry safety net:
+
+1. **Replacement phase** — while any `reprocessedAt` job still lacks
+   `replacementDoneAt`, it runs `replace-uploads.cjs all --confirm` with the
+   normal 3 main + 3 teenage caps.
+2. **Shorts phase** — once every replacement is done, it writes
+   `queue/daily-limits.json` with `main: 1, teenage: 1` and runs
+   `upload-shorts.cjs all --confirm`. **Custom Shorts are always preferred over
+   the auto first/last-minute Shorts**; autos are only a fallback when no
+   customs remain. Reducing full uploads to 1/channel keeps the two daily
+   Shorts (2 × 1600 units) within YouTube's 10,000-unit quota. The normal
+   processor reads the same override, so it slows down automatically.
+
+The override is date-stamped and expires by itself. `queue/maintenance-last-run.json`
+only closes the day when the run **succeeded**; a network outage or upload error
+leaves it open so a later 2-hourly trigger retries. Before any upload the runner
+waits for DNS/TLS to `oauth2.googleapis.com` (up to ~5 min). Logs go to
+`queue/logs/maintenance-<date>.log`. Check with:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/task-status.ps1
+Get-ScheduledTaskInfo -TaskName "Naat Maintenance" | Select NextRunTime,LastRunTime
+```
+
+Both phases can still be run manually at any time with the commands above.
+
+## 60-second Shorts
+
+For every video (main cut and teenage version) the pipeline builds **two 60s
+vertical Shorts** locally: the first minute and the last minute. Framing is a
+center crop to 9:16, scaled to 1080x1920 (`scripts/lib/shorts.cjs`), with the
+channel's branded strip overlaid at the top: **NO EXPLANATION** on main Shorts
+and **TEENAGE VOICE** on teenage Shorts. The strips are reusable PNG assets in
+`scripts/assets`, generated by `scripts/lib/render-short-bands.ps1`. Building is
+free, so it is part of normal processing and reprocessing:
+
+```text
+cut/<id> - <title> - short start.mp4
+cut/<id> - <title> - short end.mp4
+cut/<id> - <title> [teenage voice] - short start.mp4
+cut/<id> - <title> [teenage voice] - short end.mp4
+```
+
+Paths are stored as `shortStartPath`, `shortEndPath`, `teenShortStartPath`,
+`teenShortEndPath`. To backfill Shorts for videos already on disk:
+
+```bash
+npm run shorts:build          # node scripts/queue.cjs shorts all
+npm run shorts:rebuild        # add --force to regenerate existing files
+```
+
+Custom Shorts use the same strip for the chosen channel.
+
+**Uploading is opt-in and quota-controlled.** Each upload costs 1600 YouTube
+quota units, so shorts have their own budget of **1 per channel per day**
+(`NAAT_SHORTS_PER_DAY`, `queue/short-uploads.json`):
+
+```bash
+node scripts/upload-shorts.cjs all            # preview
+node scripts/upload-shorts.cjs all --confirm  # upload
+node scripts/upload-shorts.cjs all --confirm --channel teenage
+```
+
+Titles are `[No Explanation] <title> | Short 1/2` / `2/2` (or `[Teenage Voice] …`).
+The description links to the **full video first** (`Full naat: …`), then the app
+(`App: …`), and carries `#shorts`. To conserve the limited YouTube comment
+budget, Shorts get **only** the full-video comment — no Play Store comment. Upload state
+is stored per job in `shortUploads` (`main-start`, `main-end`, `teenage-start`,
+`teenage-end`). Completed uploads are skipped; capped ones are deferred to the
+next run. `--force` bypasses the cap and the "already uploaded" check.
+
+## Local Shorts player (web)
+
+A distraction-free, local-only player for every short already on disk:
+
+```bash
+npm run shorts:web          # builds the React app, then opens http://127.0.0.1:8787
+```
+
+The server (`scripts/shorts-server.cjs`) binds to **localhost only**, reads
+`queue/jobs.json`, and streams the MP4s with HTTP Range support so seeking works.
+No YouTube calls, no uploads, no network access outside your machine. For UI
+development: `npm run shorts:web:api` in one terminal and `npm run shorts:web:dev`
+in another (Vite proxies `/api` and `/media` to port 8787).
+
+The feed is a vertical scroll-snap list; the visible video autoplays muted and
+the others pause. **All player UI stays visible at all times** — nothing fades or
+auto-hides, and there are no on-video arrow buttons. Navigate with the scroll
+wheel/trackpad or the keys below. Keys: `↑/↓` (or `J/K`) next/previous, `Space` play/pause, `M` mute,
+`F` fullscreen, `/` filters, `Esc` close filters. `T` switches the channel filter
+between teenage and main/no-explanation in either mode. Channel/status filters and
+search live behind the ☰ button. Watch position is saved per Short in browser
+`localStorage` and restored when you return. The small ↗ badge opens the YouTube
+upload when one is recorded in the queue.
+
+### Audio mode
+
+The **Shorts / Audio / Customs** toggle at the top-left switches modes. Audio is
+a focused listening view. It streams the audio from the exact full MP4s used for uploads —
+`videoOutput` (main cut) and `teenVideoOutput` (teenage voice) — through a plain
+HTML `<audio>` element, so there is no video layer to go black and no external
+player dependency. A branded artwork panel shows the channel and title, with a
+seek bar, play/pause, previous/next and volume controls underneath. A scrollable
+list on the right shows every track with a thumbnail; the current row is
+highlighted. The large artwork panel uses the same thumbnail as a background.
+Thumbnails are extracted locally from the MP4s on first request and cached in
+`queue/thumbs/` (served by `/api/thumb/...`), so nothing is uploaded.
+
+Keys: `J`/`L` seek 10 s back/forward, `↑`/`↓` adjust volume, `←`/`→` change
+track, `Space` toggles playback, `M` mutes, `T` switches channel, `/` opens
+filters, `Esc` closes filters. Playback position is saved per track in
+`localStorage` (`naat-audio-progress-v1`) and restored when you return. Autoplay
+is deliberately off — browsers block unmuted autoplay, so use the large play
+button. Everything stays local: sources are `/media/...` URLs served by the
+localhost-only API.
+
+#### Queueing a custom Short from a track
+
+The **✂ Make Short** button under the controls opens a small form for the current
+track. Start/End accept `m:ss` (or `h:mm:ss`) and are prefilled from the playhead
+for 60 seconds; **Start at playhead** re-grabs the current position. Ranges must
+be 2–180 s and inside the file. **Queue Short** POSTs to `POST /api/custom-short`
+and returns immediately — the encode runs in a background worker, so you can
+fire off several ranges within seconds. The form auto-advances to the next
+contiguous chunk after each submit. Up to two encodes run at once; the rest wait
+in the queue. The UI polls `GET /api/custom-shorts` every second and shows each
+item as **Queued → Building… → Ready** (or **Failed**), with a **View →** button
+once it lands in the Shorts feed.
+
+Each finished clip is a 1080×1920 encode with the same branded strip from the
+channel's own full MP4, stamped into `job.customShorts` in `queue/jobs.json`.
+This is a **local build only** — no YouTube call, and the daily upload caps are
+untouched. Re-queuing the same range reuses the existing file instead of
+duplicating the queue entry. The build queue itself lives in server memory, so
+restarting the server clears the progress list (finished clips stay in the feed).
+
+**Also queue on the other channel** is ticked by default. Each submit then
+queues the same range on the sibling channel (main ↔ teenage) as a separate job
+with its own branded strip and its own status row; the API reports a channel as
+skipped if that channel has no local full MP4. Untick it for a single-channel
+build. Re-submitting an identical range never creates a duplicate row.
+
+### Customs mode — all custom Short documents
+
+The **Customs** mode button shows every custom Short record from **all naats** in
+one place: locally built files that are `Done`/`Uploaded`, plus live `Queued`,
+`Building…`, and `Failed` submissions. It reads `GET /api/custom-documents`, which
+merges `job.customShorts` from `queue/jobs.json` with the in-memory build queue.
+
+Cards are grouped under their naat. Filter by naat (dropdown, or **Focus** on a
+group), by status, by channel with `T`, or by free-text search over ranges and
+files. **View Short →** jumps straight to that clip in Shorts mode; **Audio**
+opens the matching full track for that naat and channel. The view polls every
+second while a build is pending and every five seconds otherwise, so queued jobs
+move to `Done` on their own. Keys: `↑/↓` (or `J/K`) cycle naats, `Enter` opens the
+first ready Short, `/` filters, `Esc` clears filters.
+
+## Instagram uploads (existing Shorts only)
+
+`scripts/instagram-reel-bot.cjs` does **not** create Reels. It uploads the 9:16
+MP4s that are already prepared for YouTube, read straight from `queue/jobs.json`:
+
+1. **Custom Shorts first** (`job.customShorts`) — the clips you cut yourself.
+2. **Auto Shorts only as fallback** — the first/last-minute files
+   (`shortStartPath`, `shortEndPath`, `teenShortStartPath`, `teenShortEndPath`).
+
+Both main and teenage Shorts are posted to the **same Instagram account**.
+Credentials and caption defaults are loaded (never printed) from
+`D:/Projects/naat-collection/.env.naat-collection`: `INSTAGRAM_USERNAME`,
+`INSTAGRAM_PASSWORD`, `PLAY_STORE_URL` and `TITLE_PREFIX`. Shell
+environment variables override the file.
+
+```bash
+npm run reels                                   # next 2 Shorts (DRY RUN)
+npm run reels -- --job=tsOgTlK9ZH8               # one naat
+npm run reels -- --channel=teenage --count=3     # only teenage
+npm run reels -- --key=<short key>               # preview an exact Short
+npm run reels:list                              # posted history + next up
+npm run reels:upload                            # EXPLICIT opt-in: next Short
+npm run reels:upload -- --job=...                # a Short from one naat
+npm run reels:upload -- --key=<short key>        # an exact Short
+```
+
+The default is a dry run: it lists candidates (custom first), prints each
+caption, writes no media and opens no browser. Posted keys are skipped unless
+`--force` is given. Post history and the daily counter live in `queue/reels.json`.
+
+Captions put the **full video link first** (`Full naat: …`) and the app second
+(`App: …`). After a successful post the bot adds two comments in the same order:
+full video link, then app link. Comment posting is best-effort — a UI mismatch is
+logged and never causes a duplicate upload.
+
+Posting uses a persistent Playwright profile (`scripts/instagram-profile/`), a
+human-like click sequence, a pause for security challenges, and an `uploadedAt`
+marker written only after Instagram confirms. The shared cap is **4 posts/day**
+(`NAAT_REELS_PER_DAY` overrides it; set it to `0` to make every trigger a
+successful no-op).
+
+Manual posting still requires the explicit `--upload` flag. In addition, the
+scheduled `Naat Instagram Upload` task (see below) calls that same flag four
+times a day, so unattended posting DOES happen — one Short per trigger, with the
+shared cap preventing duplicates.
+
+Playwright is resolved from `D:/Projects/naat-collection/node_modules` via
+`NODE_PATH` (the browser is already installed there); no local copy is needed.
+
+## Scheduled tasks (this project only)
+
+| Task | When | What it runs | Log |
+|---|---|---|---|
+| `Naat Research Queue` | Logon + every 30 min | `run-queue-hidden.vbs` -> `scripts/process-queue.cjs` | `queue/logs/` |
+| `Naat Maintenance` | 00:01 + every 2 h retry | `run-maintenance-hidden.vbs` -> `scripts/daily-maintenance.cjs` (replacements, then custom-first YouTube Shorts) | `queue/logs/maintenance-<date>.log` |
+| `Naat Instagram Upload` | 10:00, 13:00, 16:00, 19:00 | `run-instagram-hidden.vbs` -> `scripts/instagram-daily.cjs` -> `instagram-reel-bot.cjs --upload --key=...` (one custom-first Short per trigger, shared 4/day cap) | `queue/logs/instagram-<date>.log` |
+
+Install or repair the tasks with:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/install-maintenance-task.ps1 -NoStart
+powershell -ExecutionPolicy Bypass -File scripts/install-instagram-task.ps1
+```
+
+The Instagram installer registers the task but does **not** start it; pass
+`-StartNow` only when you deliberately want an immediate post. Setting
+`NAAT_REELS_PER_DAY=0` in the environment makes every trigger a successful no-op.
+Scheduled tasks from other projects (`NaatReelUploader`, `Naat Shorts Daily
+Upload`, etc.) are unrelated and not part of this setup.
+
+## Planned work backlog
+
+Small planned jobs that are **not** part of the video pipeline live in
+`queue/tasks.json` and are managed with a tiny CLI:
+
+```bash
+node scripts/tasks.cjs list                 # all tasks
+node scripts/tasks.cjs list planned         # only planned
+node scripts/tasks.cjs show instagram-reel-bot
+node scripts/tasks.cjs set shorts-cross-channel-sync active "started UI work"
+node scripts/tasks.cjs add "another idea" --priority=low --notes="details"
+node scripts/tasks.cjs rm <id>
+```
+
+The two original entries are complete:
+
+- `instagram-reel-bot` — implemented above. It now uploads the Shorts that
+  already exist for YouTube (custom first, auto as fallback), posts both
+  channels to one account, and only posts with `--upload`.
+- `shorts-cross-channel-sync` — the ✂ Make Short form has a default-ticked
+  **Also queue on the other channel** checkbox. `POST /api/custom-short` accepts
+  `syncOtherChannel`, enqueues a separate job for the sibling channel (main ↔
+  teenage) with its own branded strip, and reports any channel skipped when no
+  local video exists. Repeated submits reuse the same queue row.
+
+Still planned:
+
+- `prefer-custom-shorts-over-auto-shorts-for-youtub` — apply the same custom-first
+  ordering to the YouTube Short uploader as well. The Instagram side already
+  follows it; the YouTube side is the remaining part.
+
+New planned work can be added with `tasks.cjs add`. Nothing in the backlog runs
+automatically or makes external calls.
 
 ## Background task (Windows logon)
 

@@ -1,0 +1,13 @@
+- generic [ref=f15e3]:
+  - generic [ref=f15e4]: Loading…
+  - banner:
+    - generic [ref=f15e5]:
+      - generic [ref=f15e7]:
+        - button "Shorts" [ref=f15e8] [cursor=pointer]
+        - button "Audio" [ref=f15e9] [cursor=pointer]
+      - generic [ref=f15e10]: 0 / 0
+    - generic [ref=f15e11]:
+      - button "☰" [ref=f15e12] [cursor=pointer]
+      - button "⛶" [ref=f15e13] [cursor=pointer]
+      - button "🔇" [ref=f15e14] [cursor=pointer]
+  - main [ref=f15e15]

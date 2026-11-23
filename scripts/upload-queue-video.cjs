@@ -2,13 +2,17 @@
 /**
  * Upload a processed queue video to the naat YouTube channel.
  *
- * Thin wrapper around yt/upload-video.cjs (same tokens, duplicate check, receipt
- * and Play Store comment): it builds the metadata file for the job from
+ * Thin wrapper around yt/upload-video.cjs (same tokens, receipt and Play Store
+ * comment): it builds the metadata file for the job from
  * queue/jobs.json, runs the uploader, then records the YouTube URL back into the job.
  *
  * Usage:
  *   node scripts/upload-queue-video.cjs <id> [--channel main|teenage]
- *        [--privacy public|unlisted|private] [--dry-run] [--no-comment] [--force]
+ *        [--privacy public|unlisted|private] [--dry-run] [--no-comment]
+ *        [--force] [--replace]
+ *
+ * --replace allows a second upload for a job that already has a URL (used by
+ * the reprocess replacement flow). Unlike --force it still obeys the daily cap.
  *
  * Requires: --confirm is added automatically unless --dry-run.
  *
@@ -176,9 +180,10 @@ const PRIVACY = String(arg("--privacy", "public"));
 const DRY_RUN = has("--dry-run");
 const COMMENT = !has("--no-comment");
 const FORCE = has("--force");
+const REPLACE = has("--replace");
 
 if (!jobId) {
-  console.error("Usage: upload-queue-video.cjs <id> [--channel main|teenage] [--privacy ...] [--dry-run] [--no-comment] [--force]");
+  console.error("Usage: upload-queue-video.cjs <id> [--channel main|teenage] [--privacy ...] [--dry-run] [--no-comment] [--force] [--replace]");
   process.exit(1);
 }
 
@@ -189,9 +194,9 @@ const state = CHANNEL_STATE[CHANNEL_KEY];
 if (!state) throw new Error(`Unknown channel "${CHANNEL_KEY}"`);
 
 const existingUrl = job[state.urlField];
-if (existingUrl && !FORCE) {
+if (existingUrl && !FORCE && !REPLACE) {
   console.log(`${job.id} already uploaded to ${CHANNEL_KEY}: ${existingUrl}`);
-  console.log("Use --force to upload again.");
+  console.log("Use --replace (keeps the daily cap) or --force (ignores it) to upload again.");
   process.exit(0);
 }
 
@@ -230,51 +235,15 @@ console.log(`  meta   : ${metaPath}`);
 const args = [UPLOADER, "--meta", metaPath, "--channel", CHANNEL_KEY];
 if (!DRY_RUN) args.push("--confirm");
 if (COMMENT && !DRY_RUN) args.push("--comment");
-// Never create a second public copy when a video with this exact title already
-// exists — adopt it instead. --force deliberately bypasses this guard.
-if (!DRY_RUN && !FORCE) args.push("--abort-on-duplicate");
 
 const env = {
   ...process.env,
   NODE_PATH: [process.env.NODE_PATH, NAAT_MODULES].filter(Boolean).join(path.delimiter),
 };
 
-/** Exit 4 from the uploader means "duplicate found": adopt that video. */
-function adoptDuplicate(output) {
-  const m = /DUPLICATE_ID=([\w-]{11})/.exec(output || "");
-  if (!m) return false;
-  const id = m[1];
-  const url = `https://youtu.be/${id}`;
-  const fresh = loadQueue();
-  const saved = fresh.jobs.find((j) => j.id === job.id);
-  if (!saved) return false;
-  Object.assign(saved, {
-    [state.urlField]: url,
-    [state.idField]: id,
-    [state.atField]: new Date().toISOString(),
-    [state.thumbField]: thumbPath || undefined,
-    [state.thumbSetField]: false,
-    updatedAt: new Date().toISOString(),
-  });
-  delete saved[state.errorField];
-  saveQueue(fresh);
-  recordUpload(job.id, CHANNEL_KEY);
-  console.log(`[${job.id}] adopted existing ${CHANNEL_KEY} upload: ${url}`);
-  return true;
-}
-
 try {
-  const output = execFileSync(process.execPath, args, {
-    encoding: "utf-8",
-    stdio: ["ignore", "pipe", "inherit"],
-    env,
-    cwd: ROOT,
-    maxBuffer: 8 * 1024 * 1024,
-  });
-  if (output) process.stdout.write(output);
+  execFileSync(process.execPath, args, { stdio: "inherit", env, cwd: ROOT });
 } catch (err) {
-  if (err.status === 4 && adoptDuplicate(err.stdout || "")) process.exit(0);
-  if (err.stdout) process.stdout.write(err.stdout);
   throw new Error(`uploader failed for ${job.id}: ${err.message.split("\n")[0]}`);
 }
 

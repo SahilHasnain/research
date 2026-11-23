@@ -1,0 +1,38 @@
+- generic [ref=f6e3]:
+  - banner:
+    - generic [ref=f6e4]:
+      - generic [ref=f6e6]:
+        - button "Shorts" [ref=f6e7] [cursor=pointer]
+        - button "Videos" [active] [ref=f6e8] [cursor=pointer]
+      - generic [ref=f6e9]: 1 / 20
+    - generic [ref=f6e10]:
+      - button "☰" [ref=f6e11] [cursor=pointer]
+      - button "⛶" [ref=f6e12] [cursor=pointer]
+      - button "🔇" [ref=f6e13] [cursor=pointer]
+  - main [ref=f6e14]:
+    - generic [ref=f6e268]:
+      - region "Video Player" [ref=f6e270]:
+        - application [ref=f6e271]
+        - generic [ref=f6e272]:
+          - button "Previous video" [ref=f6e273] [cursor=pointer]: 
+          - button "Next video" [ref=f6e274] [cursor=pointer]: 
+          - button "Pause" [ref=f6e275] [cursor=pointer]: 
+          - generic [ref=f6e277]:
+            - button "Unmute" [ref=f6e278] [cursor=pointer]: 
+            - generic [ref=f6e280] [cursor=pointer]:
+              - slider "Volume Level":
+                - generic: 
+          - generic [ref=f6e282]: Current Time 0:00
+          - generic [ref=f6e284]: /
+          - generic [ref=f6e285]: Duration 8:55
+          - slider "Progress Bar" [ref=f6e287] [cursor=pointer]:
+            - generic [ref=f6e288]: "Loaded: 11.85%"
+          - text:    ✓  ✓  
+          - button "Fullscreen" [ref=f6e293] [cursor=pointer]: 
+        - text: 
+      - generic:
+        - generic: TEENAGE VOICE
+        - generic: Full teenage voice
+        - generic: Ye Kis Shehenshahe Wala Ki Amad Amad Hai Owais Raza Qadri
+        - link "↗" [ref=f6e295] [cursor=pointer]:
+          - /url: https://youtu.be/L28y07B6urk

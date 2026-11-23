@@ -1,0 +1,100 @@
+{
+  "tasks": [
+    {
+      "id": "instagram-reel-bot",
+      "title": "Build an Instagram Reel bot",
+      "status": "done",
+      "priority": "medium",
+      "createdAt": "2026-11-22T15:10:00.000Z",
+      "updatedAt": "2026-11-22T15:45:46.590Z",
+      "notes": "Port the approach from the Instagram bot in the read-only naat-collection project. Reels should be built locally from this project's own full MP4s with the existing branded 9:16 Short builder, then uploaded only via explicit opt-in. No YouTube/Instagram calls during local work.",
+      "reference": {
+        "project": "D:/Projects/naat-collection",
+        "readOnly": true,
+        "files": [
+          "scripts/youtube-upload/instagram-bot.js",
+          "scripts/youtube-upload/generate-reels.js",
+          "scripts/youtube-upload/run-instagram-bot.bat",
+          "scripts/youtube-upload/reels-progress.json"
+        ]
+      },
+      "details": [
+        "generate-reels.js: 1080x1920, 30-45s from the middle 60% of the audio, blurred background + centered art, branding overlay, Play Store CTA caption, 1-2 posts/day.",
+        "instagram-bot.js: Playwright with a persistent profile, human-like mouse down/up clicks, login/profile-switch handling, pause for reCAPTCHA, attach video, caption, resumable progress file."
+      ],
+      "acceptance": [
+        "Source only local cut/ MP4s from queue/jobs.json (no Appwrite/naat-collection data dependency).",
+        "Reuse scripts/lib/shorts.cjs encoding and the main/teenage branded strips.",
+        "Resumable progress plus a daily posting cap; never uploads without explicit approval.",
+        "Dry-run mode that builds Reels locally and prints the planned caption only.",
+        "Documented CLI and a README section."
+      ],
+      "history": [
+        {
+          "at": "2026-11-22T15:29:18.363Z",
+          "note": "implementing local Reel builder + opt-in bot"
+        },
+        {
+          "at": "2026-11-22T15:45:46.590Z",
+          "note": "local Reel builder + opt-in Playwright uploader implemented and dry-run verified"
+        }
+      ]
+    },
+    {
+      "id": "shorts-cross-channel-sync",
+      "title": "Shorts queue: sync each clip to the other channel",
+      "status": "done",
+      "priority": "high",
+      "createdAt": "2026-11-22T15:12:00.000Z",
+      "updatedAt": "2026-11-22T15:45:46.144Z",
+      "notes": "Add a checkbox to the Shorts queue form, ticked by default. When ticked, queueing a custom Short also queues the same time range from the other channel's full MP4 (main <-> teenage), using that channel's branded strip. User can untick to keep it single-channel.",
+      "reference": {
+        "project": "D:/Projects/research",
+        "readOnly": false,
+        "files": [
+          "web/src/App.jsx",
+          "scripts/shorts-server.cjs",
+          "scripts/lib/custom-short-local.cjs"
+        ]
+      },
+      "details": [
+        "UI: checkbox next to Queue Short, default checked, label like 'Also queue on the other channel'.",
+        "Payload: add syncOtherChannel: boolean to POST /api/custom-short.",
+        "Server: resolve the sibling track for the same job (videoOutput <-> teenVideoOutput), skip if that source is missing.",
+        "Each channel build gets its own job/status row in the queue and its own branded strip."
+      ],
+      "acceptance": [
+        "Default ticked; both clips appear in the custom Shorts list with distinct channel chips.",
+        "Unticking queues only the selected channel.",
+        "No duplicate entries when the same range is queued twice.",
+        "Still local-only: no uploads, no external calls."
+      ],
+      "history": [
+        {
+          "at": "2026-11-22T15:29:18.276Z",
+          "note": "implementing default-ticked other-channel sync"
+        },
+        {
+          "at": "2026-11-22T15:45:46.144Z",
+          "note": "default-ticked checkbox + server sibling queue implemented and verified"
+        }
+      ]
+    },
+    {
+      "id": "prefer-custom-shorts-over-auto-shorts-for-youtub",
+      "title": "Prefer custom Shorts over auto Shorts for YouTube and Instagram uploads",
+      "status": "done",
+      "priority": "high",
+      "createdAt": "2026-11-22T16:05:29.346Z",
+      "updatedAt": "2026-11-23T08:37:58.349Z",
+      "notes": "When choosing the next upload for YouTube Shorts and Instagram Reels, always pick custom Shorts first; only fall back to auto-generated (first/last minute) Shorts when no custom ones remain. Applies to both main and teenage; Instagram posts both to one account.",
+      "acceptance": [],
+      "history": [
+        {
+          "at": "2026-11-23T08:37:58.349Z",
+          "note": "YouTube upload-shorts.cjs now lists custom Shorts before auto Shorts; Instagram reels.cjs already custom-first; capped Instagram task registered."
+        }
+      ]
+    }
+  ]
+}

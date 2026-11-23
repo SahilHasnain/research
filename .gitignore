@@ -32,10 +32,17 @@
 *.tiff
 *.psd
 
+# Two tiny branded strip assets are part of the Shorts generator, not media output
+!scripts/assets/short-band-main.png
+!scripts/assets/short-band-teenage.png
+
 # Work areas that only hold generated media / throwaway experiments
 /cut/
 /thumbnails/
 /tmp-test/
+/reels/
+/scripts/instagram-profile/
+/scripts/instagram-debug/
 
 # download/ keeps the small detection JSONs (useful, cheap to version),
 # but the raw audio/video and rendered thumbnails there are ignored above.
@@ -47,6 +54,7 @@
 /queue/jobs.json
 /queue/uploads.json
 /queue/source-comments.json
+/queue/reels.json
 /queue/logs/
 
 # Upload receipts, generated metadata and result files
@@ -58,8 +66,6 @@
 # ---------------------------------------------------------------------------
 # Secrets / environment
 # ---------------------------------------------------------------------------
-.env
-.env.*
 *.env
 !.env.example
 
@@ -67,6 +73,7 @@
 # Dependencies, caches, logs and temporary files
 # ---------------------------------------------------------------------------
 node_modules/
+/web/dist/
 .npm/
 .cache/
 __pycache__/
@@ -90,4 +97,4 @@ venv/
 Thumbs.db
 desktop.ini
 .idea/
-.vscode/
+config.bat

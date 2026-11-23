@@ -20,17 +20,36 @@ const path = require("path");
 
 const ROOT = path.join(__dirname, "..", "..");
 const BUDGET_PATH = path.join(ROOT, "queue", "uploads.json");
-
-const LIMITS = {
-  main: Number(process.env.NAAT_UPLOADS_PER_DAY || 3),
-  teenage: Number(process.env.NAAT_TEEN_UPLOADS_PER_DAY || 3),
-};
+const LIMITS_PATH = path.join(ROOT, "queue", "daily-limits.json");
 
 function today() {
   const d = new Date();
   const pad = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+/**
+ * Optional same-day override written by scripts/daily-maintenance.cjs.
+ * During the Shorts phase full uploads are reduced to 1/channel so that
+ * 2 Shorts (3200 units) + 2 uploads (3200) stay under YouTube's 10,000/day.
+ * The date check makes the override expire automatically.
+ */
+function activeLimits() {
+  const limits = {
+    main: Number(process.env.NAAT_UPLOADS_PER_DAY || 3),
+    teenage: Number(process.env.NAAT_TEEN_UPLOADS_PER_DAY || 3),
+  };
+  try {
+    const override = JSON.parse(fs.readFileSync(LIMITS_PATH, "utf-8"));
+    if (override && override.date === today()) {
+      if (Number.isFinite(Number(override.main))) limits.main = Number(override.main);
+      if (Number.isFinite(Number(override.teenage))) limits.teenage = Number(override.teenage);
+    }
+  } catch {}
+  return limits;
+}
+
+const LIMITS = activeLimits();
 
 function read() {
   try {

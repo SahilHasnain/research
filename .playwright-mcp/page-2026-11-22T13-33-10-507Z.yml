@@ -1,0 +1,11 @@
+- generic [ref=e3]:
+  - generic [ref=e4]: Loading…
+  - banner:
+    - generic [ref=e5]:
+      - generic [ref=e7]: Naat Shorts
+      - generic [ref=e8]: 0 / 0
+    - generic [ref=e9]:
+      - button "☰" [ref=e10] [cursor=pointer]
+      - button "⛶" [ref=e11] [cursor=pointer]
+      - button "🔇" [ref=e12] [cursor=pointer]
+  - main [ref=e13]

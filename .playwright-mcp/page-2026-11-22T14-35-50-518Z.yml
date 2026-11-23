@@ -1,0 +1,134 @@
+- generic [ref=f14e3]:
+  - banner:
+    - generic [ref=f14e4]:
+      - generic [ref=f14e6]:
+        - button "Shorts" [ref=f14e7] [cursor=pointer]
+        - button "Audio" [active] [ref=f14e8] [cursor=pointer]
+      - generic [ref=f14e9]: 1 / 20
+    - generic [ref=f14e10]:
+      - button "☰" [ref=f14e11] [cursor=pointer]
+      - button "🔊" [ref=f14e268] [cursor=pointer]
+  - main [ref=f14e14]:
+    - generic [ref=f14e269]:
+      - generic [ref=f14e270]:
+        - generic [ref=f14e271]:
+          - generic [ref=f14e272]: TEENAGE VOICE
+          - generic [ref=f14e273]: Ye Kis Shehenshahe Wala Ki Amad Amad Hai Owais Raza Qadri
+        - generic [ref=f14e274]:
+          - generic [ref=f14e275]: TEENAGE VOICE
+          - generic [ref=f14e276]: Full teenage voice
+          - link "↗" [ref=f14e277] [cursor=pointer]:
+            - /url: https://youtu.be/L28y07B6urk
+        - heading "Ye Kis Shehenshahe Wala Ki Amad Amad Hai Owais Raza Qadri" [level=1] [ref=f14e278]
+        - generic [ref=f14e279]:
+          - generic [ref=f14e280]: 0:00
+          - slider [ref=f14e281] [cursor=pointer]: "0"
+          - generic [ref=f14e282]: 8:55
+        - generic [ref=f14e283]:
+          - button "⏮" [ref=f14e284] [cursor=pointer]
+          - button "▶" [ref=f14e285] [cursor=pointer]
+          - button "⏭" [ref=f14e286] [cursor=pointer]
+          - generic [ref=f14e287]:
+            - button "🔊" [ref=f14e288] [cursor=pointer]
+            - slider [ref=f14e289] [cursor=pointer]: "0.9"
+      - navigation "Audio tracks" [ref=f14e290]:
+        - button "TEENAGE VOICE Ye Kis Shehenshahe Wala Ki Amad Amad Hai Owais Raza Qadri Full teenage voice" [ref=f14e291] [cursor=pointer]:
+          - generic [ref=f14e292]:
+            - generic [ref=f14e293]: TEENAGE VOICE
+            - generic [ref=f14e294]: Ye Kis Shehenshahe Wala Ki Amad Amad Hai Owais Raza Qadri
+            - generic [ref=f14e295]: Full teenage voice
+        - button "NO EXPLANATION Ye Kis Shehenshahe Wala Ki Amad Amad Hai Owais Raza Qadri Full naat" [ref=f14e296] [cursor=pointer]:
+          - generic [ref=f14e297]:
+            - generic [ref=f14e298]: NO EXPLANATION
+            - generic [ref=f14e299]: Ye Kis Shehenshahe Wala Ki Amad Amad Hai Owais Raza Qadri
+            - generic [ref=f14e300]: Full naat
+        - button "TEENAGE VOICE Owais Raza Qadri Guzre Jis Raah Se Official Video Full teenage voice" [ref=f14e301] [cursor=pointer]:
+          - generic [ref=f14e302]:
+            - generic [ref=f14e303]: TEENAGE VOICE
+            - generic [ref=f14e304]: Owais Raza Qadri Guzre Jis Raah Se Official Video
+            - generic [ref=f14e305]: Full teenage voice
+        - button "NO EXPLANATION Owais Raza Qadri Guzre Jis Raah Se Official Video Full naat" [ref=f14e306] [cursor=pointer]:
+          - generic [ref=f14e307]:
+            - generic [ref=f14e308]: NO EXPLANATION
+            - generic [ref=f14e309]: Owais Raza Qadri Guzre Jis Raah Se Official Video
+            - generic [ref=f14e310]: Full naat
+        - button "TEENAGE VOICE Tu Shamm e Risalat Hai - Alam Tera Parwana - Owais Raza Qadri - 2025 Full teenage voice" [ref=f14e311] [cursor=pointer]:
+          - generic [ref=f14e312]:
+            - generic [ref=f14e313]: TEENAGE VOICE
+            - generic [ref=f14e314]: Tu Shamm e Risalat Hai - Alam Tera Parwana - Owais Raza Qadri - 2025
+            - generic [ref=f14e315]: Full teenage voice
+        - button "NO EXPLANATION Tu Shamm e Risalat Hai - Alam Tera Parwana - Owais Raza Qadri - 2025 Full naat" [ref=f14e316] [cursor=pointer]:
+          - generic [ref=f14e317]:
+            - generic [ref=f14e318]: NO EXPLANATION
+            - generic [ref=f14e319]: Tu Shamm e Risalat Hai - Alam Tera Parwana - Owais Raza Qadri - 2025
+            - generic [ref=f14e320]: Full naat
+        - button "TEENAGE VOICE Har Waqt Tasawwur Mein Madinay ki Gali - Muhammad Owais Raza Qadri - New Style Full HD 2019 Full teenage voice" [ref=f14e321] [cursor=pointer]:
+          - generic [ref=f14e322]:
+            - generic [ref=f14e323]: TEENAGE VOICE
+            - generic [ref=f14e324]: Har Waqt Tasawwur Mein Madinay ki Gali - Muhammad Owais Raza Qadri - New Style Full HD 2019
+            - generic [ref=f14e325]: Full teenage voice
+        - button "NO EXPLANATION Har Waqt Tasawwur Mein Madinay ki Gali - Muhammad Owais Raza Qadri - New Style Full HD 2019 Full naat" [ref=f14e326] [cursor=pointer]:
+          - generic [ref=f14e327]:
+            - generic [ref=f14e328]: NO EXPLANATION
+            - generic [ref=f14e329]: Har Waqt Tasawwur Mein Madinay ki Gali - Muhammad Owais Raza Qadri - New Style Full HD 2019
+            - generic [ref=f14e330]: Full naat
+        - button "TEENAGE VOICE Owais Raza Qadri Bakhte Khufta Ne Official Video Heart Touching Naat Full teenage voice" [ref=f14e331] [cursor=pointer]:
+          - generic [ref=f14e332]:
+            - generic [ref=f14e333]: TEENAGE VOICE
+            - generic [ref=f14e334]: Owais Raza Qadri Bakhte Khufta Ne Official Video Heart Touching Naat
+            - generic [ref=f14e335]: Full teenage voice
+        - button "NO EXPLANATION Owais Raza Qadri Bakhte Khufta Ne Official Video Heart Touching Naat Full naat" [ref=f14e336] [cursor=pointer]:
+          - generic [ref=f14e337]:
+            - generic [ref=f14e338]: NO EXPLANATION
+            - generic [ref=f14e339]: Owais Raza Qadri Bakhte Khufta Ne Official Video Heart Touching Naat
+            - generic [ref=f14e340]: Full naat
+        - button "TEENAGE VOICE Owais Raza Qadri Lutf Unka Aam Ho Hi Jayega Official Video Full teenage voice" [ref=f14e341] [cursor=pointer]:
+          - generic [ref=f14e342]:
+            - generic [ref=f14e343]: TEENAGE VOICE
+            - generic [ref=f14e344]: Owais Raza Qadri Lutf Unka Aam Ho Hi Jayega Official Video
+            - generic [ref=f14e345]: Full teenage voice
+        - button "NO EXPLANATION Owais Raza Qadri Lutf Unka Aam Ho Hi Jayega Official Video Full naat" [ref=f14e346] [cursor=pointer]:
+          - generic [ref=f14e347]:
+            - generic [ref=f14e348]: NO EXPLANATION
+            - generic [ref=f14e349]: Owais Raza Qadri Lutf Unka Aam Ho Hi Jayega Official Video
+            - generic [ref=f14e350]: Full naat
+        - button "TEENAGE VOICE Owais Raza Qadri Uthado Parda Official Video Full teenage voice" [ref=f14e351] [cursor=pointer]:
+          - generic [ref=f14e352]:
+            - generic [ref=f14e353]: TEENAGE VOICE
+            - generic [ref=f14e354]: Owais Raza Qadri Uthado Parda Official Video
+            - generic [ref=f14e355]: Full teenage voice
+        - button "NO EXPLANATION Owais Raza Qadri Uthado Parda Official Video Full naat" [ref=f14e356] [cursor=pointer]:
+          - generic [ref=f14e357]:
+            - generic [ref=f14e358]: NO EXPLANATION
+            - generic [ref=f14e359]: Owais Raza Qadri Uthado Parda Official Video
+            - generic [ref=f14e360]: Full naat
+        - button "TEENAGE VOICE Owais Raza Qadri Pul Se Utaro Official Video Full teenage voice" [ref=f14e361] [cursor=pointer]:
+          - generic [ref=f14e362]:
+            - generic [ref=f14e363]: TEENAGE VOICE
+            - generic [ref=f14e364]: Owais Raza Qadri Pul Se Utaro Official Video
+            - generic [ref=f14e365]: Full teenage voice
+        - button "NO EXPLANATION Owais Raza Qadri Pul Se Utaro Official Video Full naat" [ref=f14e366] [cursor=pointer]:
+          - generic [ref=f14e367]:
+            - generic [ref=f14e368]: NO EXPLANATION
+            - generic [ref=f14e369]: Owais Raza Qadri Pul Se Utaro Official Video
+            - generic [ref=f14e370]: Full naat
+        - button "TEENAGE VOICE Munawar Meri Ankho Ko 4K Naat 4k video Ultra Hd Naat Full teenage voice" [ref=f14e371] [cursor=pointer]:
+          - generic [ref=f14e372]:
+            - generic [ref=f14e373]: TEENAGE VOICE
+            - generic [ref=f14e374]: Munawar Meri Ankho Ko 4K Naat 4k video Ultra Hd Naat
+            - generic [ref=f14e375]: Full teenage voice
+        - button "NO EXPLANATION Munawar Meri Ankho Ko 4K Naat 4k video Ultra Hd Naat Full naat" [ref=f14e376] [cursor=pointer]:
+          - generic [ref=f14e377]:
+            - generic [ref=f14e378]: NO EXPLANATION
+            - generic [ref=f14e379]: Munawar Meri Ankho Ko 4K Naat 4k video Ultra Hd Naat
+            - generic [ref=f14e380]: Full naat
+        - button "TEENAGE VOICE Chamane Taiba Main Sumbul Jo By Owais Raza Qadri Rang E Raza 2017 Full teenage voice" [ref=f14e381] [cursor=pointer]:
+          - generic [ref=f14e382]:
+            - generic [ref=f14e383]: TEENAGE VOICE
+            - generic [ref=f14e384]: Chamane Taiba Main Sumbul Jo By Owais Raza Qadri Rang E Raza 2017
+            - generic [ref=f14e385]: Full teenage voice
+        - button "NO EXPLANATION Chamane Taiba Main Sumbul Jo By Owais Raza Qadri Rang E Raza 2017 Full naat" [ref=f14e386] [cursor=pointer]:
+          - generic [ref=f14e387]:
+            - generic [ref=f14e388]: NO EXPLANATION
+            - generic [ref=f14e389]: Chamane Taiba Main Sumbul Jo By Owais Raza Qadri Rang E Raza 2017
+            - generic [ref=f14e390]: Full naat
