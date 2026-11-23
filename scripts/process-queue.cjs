@@ -4,22 +4,35 @@
  *   1. download MP3 (bestaudio)
  *   2. detect explanation segments via the naat AI service (/detect-segments)
  *   3. cut explanation out of the audio (only if --keep-audio)
- *   4. download the video (<=1080p) and cut the SAME segments out of it
+ *   4. download the video (<=1080p) and cut the SAME segments out of it — but
+ *      if NO explanation segments were detected, skip cutting and use the
+ *      original video/audio for every following step
  *   5. delete the MP3s (audio is only needed for detection); keep detection JSON
- *   6. upload the cut video to YouTube (main channel, thumbnail + Play Store comment)
+ *   6. upload that video to YouTube (main channel, thumbnail + Play Store comment)
+ *      — skipped when no explanation segments were detected
  *   7. comment on the ORIGINAL naat video linking to our no-explanation cut
- *   8. teenage-voice version: the cut audio is pitched +6 semitones and uploaded
- *      to the teenage channel as a still-image video (band "TEENAGE VOICE")
+ *      — also skipped when there is no main upload to link to
+ *   8. teenage-voice version: the video's audio is pitched +6 semitones and
+ *      uploaded to the teenage channel as a still-image video (band "TEENAGE
+ *      VOICE"). This is the ONLY upload for no-explanation jobs.
+ *   9. comment on the teenage upload with a link to the main "[No Explanation]"
+ *      video (skipped when no main upload exists).
  *
  * Usage:
- *   node scripts/process-queue.cjs                    # process all pending jobs
+ *   node scripts/process-queue.cjs                    # sync playlist + process jobs
  *   node scripts/process-queue.cjs --one              # only one pending job
+ *   node scripts/process-queue.cjs --no-playlist-sync # skip the playlist import
+
  *   node scripts/process-queue.cjs --videos-only      # backfill videos for detected jobs
  *   node scripts/process-queue.cjs --keep-audio       # keep MP3 outputs for debugging
  *   node scripts/process-queue.cjs --keep-video       # keep the downloaded source video
  *   node scripts/process-queue.cjs --no-upload        # cut only, do not upload
  *   node scripts/process-queue.cjs --no-source-comment  # upload only, no source comment
  *   node scripts/process-queue.cjs --no-teen          # skip the teenage channel
+ *   node scripts/process-queue.cjs --no-teen-comment  # skip the teen link-back comment
+ *   node scripts/process-queue.cjs --reprocess          # re-detect + re-cut locally,
+ *                                                      # no uploads/comments (uses
+ *                                                      # the ids in queue/reprocess.json)
  *
  * Daily caps (queue/uploads.json): 3 main uploads, 3 teenage uploads.
  */
@@ -29,6 +42,9 @@ const { execFileSync } = require("child_process");
 const { ensureThumbnail, ensureTeenThumbnail } = require("./lib/thumbnail.cjs");
 const { extractAudio, pitchShift, buildStillVideo, SEMITONES } = require("./lib/teen-voice.cjs");
 const { recordUpload, remainingToday, DAILY_LIMITS } = require("./lib/upload-budget.cjs");
+const { syncPlaylist } = require("./lib/playlist.cjs");
+const { buildShorts } = require("./lib/shorts.cjs");
+const { loadList: loadReprocessList, markDone: markReprocessDone } = require("./lib/reprocess.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const QUEUE_PATH = path.join(ROOT, "queue", "jobs.json");
@@ -38,16 +54,25 @@ const AI_URL = process.env.NAAT_AI_URL || "http://localhost:8000/detect-segments
 
 const LOCK_PATH = path.join(ROOT, "queue", ".processor.lock");
 
+// Local reprocess: rebuild detection + cuts + teen MP4s with the current model.
+// Uploads, source comments and teen link-back comments are all disabled.
+const REPROCESS = process.argv.includes("--reprocess");
 const KEEP_AUDIO = process.argv.includes("--keep-audio");
 const KEEP_VIDEO = process.argv.includes("--keep-video");
 const VIDEOS_ONLY = process.argv.includes("--videos-only");
-const UPLOAD = !process.argv.includes("--no-upload");
+const UPLOAD = !REPROCESS && !process.argv.includes("--no-upload");
 // Commenting on someone else's video is opt-in: it only runs when explicitly
 // enabled, so the scheduled task can never post one before you approve it.
 const SOURCE_COMMENT =
-  !process.argv.includes("--no-source-comment") && process.env.NAAT_SOURCE_COMMENT === "on";
+  !REPROCESS &&
+  !process.argv.includes("--no-source-comment") &&
+  process.env.NAAT_SOURCE_COMMENT === "on";
 // Teenage-voice versions are part of the normal flow unless disabled.
 const TEEN = !process.argv.includes("--no-teen");
+// The teenage upload comments on itself with a link to the main version. That
+// is our own video (unlike the source comment), so it needs no opt-in env.
+const TEEN_COMMENT = !REPROCESS && !process.argv.includes("--no-teen-comment");
+const PLAYLIST_SYNC = !REPROCESS && !process.argv.includes("--no-playlist-sync");
 const UPLOAD_ATTEMPTS = Number(process.env.NAAT_UPLOAD_ATTEMPTS || 3);
 
 function load() {
@@ -220,30 +245,52 @@ async function processJob(job) {
     }
   }
 
-  let audioOut = KEEP_AUDIO ? path.join(CUT_DIR, `${id} - ${title}.mp3`) : null;
-  if (KEEP_AUDIO && !fs.existsSync(audioOut)) {
-    console.log(`[${id}] cutting explanation out of audio...`);
-    execFileSync(
-      process.execPath,
-      [path.join(__dirname, "cut-explanation.cjs"), detPath, audioPath, audioOut],
-      { stdio: "inherit" },
-    );
-  }
+  // Decide whether there is anything to cut. An empty speechSegments list means
+  // the AI service found no explanation: skip cutting entirely and carry the
+  // ORIGINAL video/audio through the upload, source-comment and teenage steps.
+  const detection = JSON.parse(fs.readFileSync(detPath, "utf-8"));
+  const segments = Array.isArray(detection.speechSegments) ? detection.speechSegments : [];
+  const hasSegments = segments.length > 0;
+  const cutAudioPath = path.join(CUT_DIR, `${id} - ${title}.mp3`);
+  const cutVideoPath = path.join(CUT_DIR, `${id} - ${title}.mp4`);
 
   const videoIn = downloadVideo(id);
-  const videoOut = path.join(CUT_DIR, `${id} - ${title}.mp4`);
-  if (!fs.existsSync(videoOut)) {
-    console.log(`[${id}] cutting the same segments out of the video...`);
-    execFileSync(
-      process.execPath,
-      [path.join(__dirname, "cut-video.cjs"), detPath, videoIn, videoOut],
-      { stdio: "inherit" },
-    );
+  let audioOut = null;
+  let videoOut;
+
+  if (!hasSegments) {
+    console.log(`[${id}] no explanation segments detected — using the original video (no cut).`);
+    videoOut = videoIn;
+    if (KEEP_AUDIO && fs.existsSync(audioPath) && !fs.existsSync(cutAudioPath)) {
+      fs.copyFileSync(audioPath, cutAudioPath);
+    }
+    if (KEEP_AUDIO) audioOut = cutAudioPath;
+  } else {
+    audioOut = KEEP_AUDIO ? cutAudioPath : null;
+    if (KEEP_AUDIO && !fs.existsSync(audioOut)) {
+      console.log(`[${id}] cutting explanation out of audio...`);
+      execFileSync(
+        process.execPath,
+        [path.join(__dirname, "cut-explanation.cjs"), detPath, audioPath, audioOut],
+        { stdio: "inherit" },
+      );
+    }
+    videoOut = cutVideoPath;
+    if (!fs.existsSync(videoOut)) {
+      console.log(`[${id}] cutting the same segments out of the video...`);
+      execFileSync(
+        process.execPath,
+        [path.join(__dirname, "cut-video.cjs"), detPath, videoIn, videoOut],
+        { stdio: "inherit" },
+      );
+    }
   }
 
-  // Audio is only needed for detection — drop the MP3s once the video is cut.
+  // Audio is only needed for detection — drop the MP3s once the video is ready.
+  // With no explanation segments the original video still has its own audio, so
+  // the teenage step (which extracts from videoOutput) is unaffected.
   if (!KEEP_AUDIO) {
-    for (const p of [audioPath, job.output, path.join(CUT_DIR, `${id} - ${title}.mp3`)]) {
+    for (const p of [audioPath, job.output, cutAudioPath]) {
       if (p && p.endsWith(".mp3") && fs.existsSync(p)) {
         fs.unlinkSync(p);
         console.log(`[${id}] removed ${path.basename(p)}`);
@@ -252,6 +299,7 @@ async function processJob(job) {
   }
 
   // Free the disk: the downloaded source video is no longer needed once cut.
+  // With no explanation segments the original IS the deliverable — keep it.
   if (!KEEP_VIDEO && videoIn !== videoOut && fs.existsSync(videoIn)) {
     fs.unlinkSync(videoIn);
     console.log(`[${id}] removed ${path.basename(videoIn)}`);
@@ -265,7 +313,6 @@ async function processJob(job) {
       : `[${id}] no thumbnail available — will upload without one`,
   );
 
-  const detection = JSON.parse(fs.readFileSync(detPath, "utf-8"));
   stamp(id, "done", {
     title,
     duration,
@@ -273,19 +320,38 @@ async function processJob(job) {
     output: KEEP_AUDIO ? audioOut : undefined,
     videoOutput: videoOut,
     thumbPath: thumbPath || undefined,
-    removedSeconds: Number(detection.totalSpeechDuration || 0).toFixed(1),
-    keptSeconds: Number(detection.totalSingingDuration || 0).toFixed(1),
-    segments: detection.speechSegments || [],
+    removedSeconds: hasSegments ? Number(detection.totalSpeechDuration || 0).toFixed(1) : "0.0",
+    keptSeconds: hasSegments
+      ? Number(detection.totalSingingDuration || 0).toFixed(1)
+      : Number(duration || detection.duration || 0).toFixed(1),
+    segments,
+    noExplanationSegments: !hasSegments,
   });
   console.log(`[${id}] done`);
   console.log(`  video -> ${videoOut}`);
+
+  // Two 60s vertical Shorts (first/last minute) are built locally for free.
+  // Uploading them is a separate, quota-controlled manual step.
+  try {
+    const shorts = buildShorts(videoOut, { band: "main" });
+    stamp(id, "done", { shortStartPath: shorts.start, shortEndPath: shorts.end });
+  } catch (err) {
+    console.warn(`[${id}] short generation failed: ${err.message}`);
+  }
 
   // Upload last: the video stays on disk either way, so a failed upload can be
   // retried (next queue run picks up done jobs that have no youtubeUrl yet).
   if (UPLOAD) {
     try {
-      const url = uploadJob(id);
-      if (url) postUploadSteps(id);
+      if (hasSegments) {
+        const url = uploadJob(id);
+        if (url) postUploadSteps(id);
+      } else {
+        // Nothing was removed, so there is no "[No Explanation]" video worth
+        // publishing. Skip the main channel and only do the teenage version.
+        console.log(`[${id}] no explanation segments — skipping the main upload; teenage only.`);
+        postUploadSteps(id);
+      }
     } catch (err) {
       console.error(`[${id}] upload failed: ${err.message}`);
       console.error(`[${id}] video kept — will retry on the next queue run`);
@@ -379,6 +445,21 @@ function commentSourceJob(id) {
   }
 }
 
+/** Comment on our teenage upload, linking back to the main "[No Explanation]" video. */
+function commentTeenJob(id) {
+  if (!TEEN_COMMENT) return;
+  console.log(`[${id}] commenting on the teenage video...`);
+  try {
+    execFileSync(process.execPath, [path.join(__dirname, "comment-teen-video.cjs"), id], {
+      stdio: "inherit",
+      cwd: ROOT,
+    });
+  } catch (err) {
+    // The wrapper records teenCommentStatus/Error itself; the upload is fine.
+    console.error(`[${id}] teenage comment failed: ${String(err.message).split("\n")[0].trim()}`);
+  }
+}
+
 /**
  * Build the teenage-voice deliverable: audio is taken from the already-cut
  * video (so the explanation is gone), pitch-shifted +6 semitones, then married
@@ -422,6 +503,14 @@ function ensureTeenVideo(id) {
     teenSemitones: SEMITONES,
   });
   console.log(`[${id}] teenage video -> ${teenVideo}`);
+
+  // Same two Shorts for the teenage channel (built from the pitch-shifted video).
+  try {
+    const shorts = buildShorts(teenVideo, { band: "teenage" });
+    stamp(id, "done", { teenShortStartPath: shorts.start, teenShortEndPath: shorts.end });
+  } catch (err) {
+    console.warn(`[${id}] teenage short generation failed: ${err.message}`);
+  }
   return teenVideo;
 }
 
@@ -461,32 +550,55 @@ function teenUploadJob(id) {
 }
 
 /**
- * Everything that happens after a main-channel upload: the source comment and
- * the teenage-voice upload. The teenage upload deliberately never comments on
- * the source video.
+ * Everything that happens after a main-channel upload: the source comment, the
+ * teenage-voice upload, and a comment on that teenage upload linking back to
+ * the main version. The teenage upload deliberately never comments on the
+ * source video. For no-explanation jobs the main upload is skipped, so only the
+ * teenage-voice upload runs (and its link-back comment is skipped too).
  */
 function postUploadSteps(id) {
   const job = load().jobs.find((j) => j.id === id);
-  if (!job?.youtubeUrl) return;
+  if (!job) return;
+
+  // No-explanation jobs never get a main upload, so there is no URL to comment
+  // on the source video with. Only the teenage version is produced for them.
+  const noExplanation = !!job.noExplanationSegments;
+  if (!noExplanation && !job.youtubeUrl) return;
+
+  // Any earlier network/upload failure is history now — the video is online.
+  if (job.pipelineError || job.uploadError) {
+    const fresh = load();
+    const saved = fresh.jobs.find((j) => j.id === id);
+    if (saved) {
+      delete saved.pipelineError;
+      delete saved.uploadError;
+      save(fresh);
+    }
+  }
 
   const commentDone =
     job.sourceCommentStatus === "commented" || job.sourceCommentStatus === "skipped";
-  if (SOURCE_COMMENT && !commentDone) commentSourceJob(id);
+  if (SOURCE_COMMENT && !noExplanation && !commentDone) commentSourceJob(id);
 
-  if (!TEEN || job.teenYoutubeUrl) return;
-  if (!UPLOAD) return;
-  if (remainingToday("teenage") <= 0) {
-    console.log(`[${id}] teenage upload deferred — daily limit (${DAILY_LIMITS.teenage}/day)`);
-    return;
+  if (TEEN && UPLOAD && !job.teenYoutubeUrl) {
+    if (remainingToday("teenage") <= 0) {
+      console.log(`[${id}] teenage upload deferred — daily limit (${DAILY_LIMITS.teenage}/day)`);
+      return;
+    }
+    try {
+      teenUploadJob(id);
+    } catch (err) {
+      console.error(`[${id}] teenage upload failed: ${err.message}`);
+      console.error(`[${id}] teenage video kept — will retry on the next queue run`);
+      stamp(id, "done", { teenUploadError: err.message });
+      return;
+    }
   }
 
-  try {
-    teenUploadJob(id);
-  } catch (err) {
-    console.error(`[${id}] teenage upload failed: ${err.message}`);
-    console.error(`[${id}] teenage video kept — will retry on the next queue run`);
-    stamp(id, "done", { teenUploadError: err.message });
-  }
+  // After the teenage upload, leave a comment on it pointing at the main
+  // "[No Explanation]" version. Jobs without a main upload are skipped by the
+  // wrapper (there would be nothing to link to).
+  if (TEEN && UPLOAD && load().jobs.find((j) => j.id === id)?.teenYoutubeUrl) commentTeenJob(id);
 }
 
 /** A job is only uploadable while its cut video still exists and the day's budget allows. */
@@ -496,6 +608,7 @@ function uploadPending(data, skip) {
     (job) =>
       job.status === "done" &&
       !job.youtubeUrl &&
+      !job.noExplanationSegments &&
       !skip.has(job.id) &&
       job.videoOutput &&
       fs.existsSync(job.videoOutput),
@@ -510,6 +623,7 @@ function sourceCommentPending(data, skip) {
     (job) =>
       job.status === "done" &&
       job.youtubeUrl &&
+      !job.noExplanationSegments &&
       !DONE.has(job.sourceCommentStatus) &&
       !skip.has(job.id),
   );
@@ -521,13 +635,35 @@ function teenUploadPending(data, skip) {
   return data.jobs.find(
     (job) =>
       job.status === "done" &&
-      job.youtubeUrl &&
       !job.teenYoutubeUrl &&
+      // A no-explanation job has no main URL, but still owes its teenage upload.
+      (job.youtubeUrl || job.noExplanationSegments) &&
+      !skip.has(job.id),
+  );
+}
+
+/** Teenage uploads whose link-back comment to the main version is still owed. */
+function teenCommentPending(data, skip) {
+  if (!TEEN_COMMENT || !UPLOAD) return undefined;
+  const DONE = new Set(["commented", "skipped"]);
+  return data.jobs.find(
+    (job) =>
+      job.status === "done" &&
+      job.teenYoutubeUrl &&
+      !DONE.has(job.teenCommentStatus) &&
       !skip.has(job.id),
   );
 }
 
 function nextJob(data, skip = new Set()) {
+  // Reprocess mode is driven strictly by queue/reprocess.json — no uploads,
+  // comments or playlist work sneak in.
+  if (REPROCESS) {
+    const ids = new Set(loadReprocessList().ids);
+    const RESUMABLE = new Set(["pending", "detecting", "video-pending"]);
+    return data.jobs.find((j) => ids.has(j.id) && RESUMABLE.has(j.status) && !skip.has(j.id));
+  }
+
   // Finished-but-not-uploaded jobs go first: they are quick and the file is done.
   const pendingUpload = uploadPending(data, skip);
   if (pendingUpload) return pendingUpload;
@@ -538,11 +674,21 @@ function nextJob(data, skip = new Set()) {
   const pendingTeen = teenUploadPending(data, skip);
   if (pendingTeen) return pendingTeen;
 
+  const pendingTeenComment = teenCommentPending(data, skip);
+  if (pendingTeenComment) return pendingTeenComment;
+
   if (VIDEOS_ONLY) {
     const j = data.jobs.find((job) => {
+      if (skip.has(job.id)) return false;
       const det = path.join(DL_DIR, `${job.id}.detect.json`);
+      if (!fs.existsSync(det)) return false;
+      // A no-explanation job's deliverable is the original video in DL_DIR, not
+      // a cut file in CUT_DIR — don't reprocess it just because no cut exists.
+      if (job.noExplanationSegments && job.videoOutput && fs.existsSync(job.videoOutput)) {
+        return false;
+      }
       const out = job.title ? path.join(CUT_DIR, `${job.id} - ${job.title}.mp4`) : null;
-      return !skip.has(job.id) && fs.existsSync(det) && (!out || !fs.existsSync(out));
+      return !out || !fs.existsSync(out);
     });
     if (j) j.status = "video-pending";
     return j;
@@ -598,6 +744,19 @@ function releaseLock() {
     });
   }
 
+  // Pull new videos from the configured playlist before choosing a job. A
+  // failure here (e.g. temporary network problem) must not block the queue.
+  if (PLAYLIST_SYNC) {
+    try {
+      const sync = syncPlaylist();
+      if (sync.enabled && sync.added.length) {
+        console.log(`Playlist ${sync.playlistId}: queued ${sync.added.length} new video(s): ${sync.added.join(", ")}`);
+      }
+    } catch (err) {
+      console.warn(`Playlist sync failed: ${err.message.split("\n")[0].trim()} — continuing with the existing queue`);
+    }
+  }
+
   let data = load();
   try {
     for (;;) {
@@ -606,8 +765,10 @@ function releaseLock() {
 
       // A cut is pointless if today's main-channel upload slots are gone — it
       // would only sit on disk. Stop; the job stays pending for the next day.
-      const needsUpload = job.status !== "done" || !job.youtubeUrl;
-      if (UPLOAD && needsUpload && remainingToday("main") <= 0) {
+      // No-explanation jobs never use a main slot, so they are exempt.
+      const needsMainUpload =
+        !job.noExplanationSegments && (job.status !== "done" || !job.youtubeUrl);
+      if (UPLOAD && needsMainUpload && remainingToday("main") <= 0) {
         console.log(
           `Daily main upload limit reached (${DAILY_LIMITS.main}/day) — stopping, ${job.id} stays queued.`,
         );
@@ -619,7 +780,10 @@ function releaseLock() {
         if (job.status === "done") {
           // Cut already exists — the main upload, source comment or teenage
           // version is still missing.
-          if (!job.youtubeUrl) {
+          if (job.noExplanationSegments) {
+            // No main upload for these — only the teenage version is owed.
+            postUploadSteps(job.id);
+          } else if (!job.youtubeUrl) {
             const url = uploadJob(job.id);
             if (url) postUploadSteps(job.id);
           } else {
@@ -628,9 +792,39 @@ function releaseLock() {
         } else {
           await processJob(job);
         }
+
+        if (REPROCESS) {
+          // Rebuild the teenage MP4 locally from the freshly cut video, then
+          // take this job off the reprocess list. Nothing is uploaded/commented.
+          if (TEEN) {
+            try {
+              ensureTeenVideo(job.id);
+            } catch (err) {
+              console.error(`[${job.id}] teenage rebuild failed: ${err.message}`);
+              stamp(job.id, "done", { teenUploadError: err.message });
+            }
+          }
+          // Marker for the optional replacement phase: upload these rebuilt
+          // files and retire the old YouTube versions (separate manual step).
+          stamp(job.id, "done", {
+            reprocessedAt: new Date().toISOString(),
+            replacementDoneAt: undefined,
+            replacementMainUrl: undefined,
+            replacementTeenUrl: undefined,
+            replacementError: undefined,
+            replacedMainVideoId: undefined,
+            replacedTeenVideoId: undefined,
+          });
+          markReprocessDone(job.id);
+          console.log(`[${job.id}] reprocess complete — ${loadReprocessList().ids.length} left`);
+        }
       } catch (err) {
         console.error(`[${job.id}] FAILED: ${err.message}`);
-        if (job.status === "done") {
+        if (REPROCESS) {
+          // Keep it on the reprocess list and make it retryable (network hiccups
+          // are common here). The list stays authoritative for this mode.
+          stamp(job.id, "pending", { error: err.message });
+        } else if (job.status === "done") {
           // State-based retries (missing upload/comment/teen) drive the next run.
           stamp(job.id, "done", { pipelineError: err.message });
         } else {

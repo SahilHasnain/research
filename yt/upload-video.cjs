@@ -58,10 +58,6 @@ function getAuth() {
   return auth;
 }
 
-function norm(s) {
-  return (s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
 /* ------------------------------------------------------------------ *
  * Resumable upload
  *
@@ -197,28 +193,6 @@ async function getChannel(youtube) {
   return ch;
 }
 
-async function findDuplicates(youtube, uploadsPlaylistId, title) {
-  const target = norm(title);
-  const hits = [];
-  let pageToken;
-  do {
-    const res = await youtube.playlistItems.list({
-      part: ["snippet"],
-      playlistId: uploadsPlaylistId,
-      maxResults: 50,
-      pageToken,
-    });
-    for (const item of res.data.items || []) {
-      const t = item.snippet?.title || "";
-      if (norm(t) === target || norm(t).includes(norm("Chamak Tujh Se Paate"))) {
-        hits.push({ videoId: item.snippet.resourceId.videoId, title: t });
-      }
-    }
-    pageToken = res.data.nextPageToken;
-  } while (pageToken);
-  return hits;
-}
-
 (async () => {
   if (!fs.existsSync(meta.videoPath)) throw new Error(`Video not found: ${meta.videoPath}`);
   const size = fs.statSync(meta.videoPath).size;
@@ -233,26 +207,9 @@ async function findDuplicates(youtube, uploadsPlaylistId, title) {
   console.log(`Title   : ${meta.title}`);
   console.log(`Privacy : ${meta.privacyStatus}`);
 
-  const dupes = await findDuplicates(
-    youtube,
-    channel.contentDetails.relatedPlaylists.uploads,
-    meta.title,
-  );
-  if (dupes.length) {
-    console.log("\nPossible duplicates already on the channel:");
-    for (const d of dupes) console.log(`  - ${d.title} -> https://youtu.be/${d.videoId}`);
-  } else {
-    console.log("\nNo duplicate found on the channel.");
-  }
-
-  // The queue wrapper asks us to stop instead of creating another public copy.
-  // Exit 4 is a deferral: the wrapper adopts the existing video and records it.
-  if (CONFIRM && process.argv.includes("--abort-on-duplicate") && dupes.length) {
-    const exact = dupes.find((d) => norm(d.title) === norm(meta.title)) || dupes[0];
-    console.log(`\nDUPLICATE_ID=${exact.videoId}`);
-    console.log("Aborting — an existing copy already matches this title (use --force to upload anyway).");
-    process.exit(4);
-  }
+  // No title-based duplicate detection/adoption: similar titles are common and
+  // guessing would link the wrong video. If an accidental duplicate is ever
+  // uploaded, clean it up manually in YouTube Studio.
 
   if (!CONFIRM) {
     console.log("\nDRY RUN — nothing uploaded. Re-run with --confirm to upload.");
@@ -290,23 +247,33 @@ async function findDuplicates(youtube, uploadsPlaylistId, title) {
     ),
   );
 
-  if (process.argv.includes("--comment") && process.env.PLAY_STORE_URL) {
-    try {
-      const app = process.env.APP_NAME || "Owais Raza Qadri";
-      const c = await youtube.commentThreads.insert({
-        part: ["snippet"],
-        requestBody: {
-          snippet: {
-            videoId: id,
-            topLevelComment: {
-              snippet: { textOriginal: CHANNEL.comment(app, process.env.PLAY_STORE_URL) },
+  // Shorts carry meta.fullVideoUrl: post ONLY the full-video comment (comment
+  // budget is limited). Full videos keep the old single app comment.
+  if (process.argv.includes("--comment")) {
+    const app = process.env.APP_NAME || "Owais Raza Qadri";
+    const comments = [];
+    if (meta.fullVideoUrl) {
+      comments.push(`Watch the full naat: ${meta.fullVideoUrl}`);
+    } else if (process.env.PLAY_STORE_URL) {
+      comments.push(CHANNEL.comment(app, process.env.PLAY_STORE_URL));
+    }
+    for (const text of comments) {
+      try {
+        const c = await youtube.commentThreads.insert({
+          part: ["snippet"],
+          requestBody: {
+            snippet: {
+              videoId: id,
+              topLevelComment: {
+                snippet: { textOriginal: text },
+              },
             },
           },
-        },
-      });
-      console.log(`Comment added: ${c.data.id} (pin manually if desired)`);
-    } catch (err) {
-      console.warn(`Comment failed: ${err.message}`);
+        });
+        console.log(`Comment added: ${c.data.id} — ${text.slice(0, 80)} (pin manually if desired)`);
+      } catch (err) {
+        console.warn(`Comment failed (${text.slice(0, 40)}...): ${err.message}`);
+      }
     }
   }
 
