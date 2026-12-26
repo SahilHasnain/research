@@ -3,8 +3,9 @@
  * Upload the locally generated 60s vertical Shorts (first/last minute).
  *
  * This is OPT-IN and separate from the normal flow: each upload costs 1600
- * YouTube quota units, so shorts have their own tiny daily budget
- * (queue/short-uploads.json, 1 per channel/day by default).
+ * YouTube quota units, so shorts have their own daily budget
+ * (queue/short-uploads.json, 1 per channel/day by default, alternate days,
+ * 1-hour gap on the same channel). Most-recent Instagram posts go first.
  *
  * Usage:
  *   node scripts/upload-shorts.cjs all                    # preview
@@ -17,7 +18,10 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const { shortPaths } = require("./lib/shorts.cjs");
-const { remainingToday, recordUpload, DAILY_LIMIT } = require("./lib/short-budget.cjs");
+const { normalizeShortRank } = require("./lib/short-rank.cjs");
+const { recordUpload, postingStatus, DAILY_LIMIT, alternateDaysEnabled } = require("./lib/short-budget.cjs");
+const { buildShortTitle } = require("./lib/title-variants.cjs");
+const reels = require("./lib/reels.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const QUEUE_PATH = path.join(ROOT, "queue", "jobs.json");
@@ -114,15 +118,28 @@ function stampCustom(id, index, extra) {
   const fresh = load();
   const job = fresh.jobs.find((j) => j.id === id);
   if (job?.customShorts?.[index]) {
-    Object.assign(job.customShorts[index], extra, { uploadedAt: new Date().toISOString() });
+    const custom = job.customShorts[index];
+    Object.assign(custom, extra, { uploadedAt: new Date().toISOString() });
+    delete custom.shortRank;
+    delete custom.rankSetAt;
+    delete custom.priorityShort;
+    delete custom.prioritySetAt;
     job.updatedAt = new Date().toISOString();
     save(fresh);
   }
 }
 
-/** Build the candidate list once: custom Shorts FIRST, auto Shorts as fallback. */
+/**
+ * Build the candidate list once.
+ *
+ * Ranking: most-recent Instagram post first, then web rank (1 = highest), then
+ * Shorts with a full-video YouTube URL, then customs over autos, then existing
+ * job/channel order. A rank is cleared once the Short has been uploaded to
+ * YouTube or posted to Instagram.
+ */
 function candidates() {
   const list = [];
+  const igPosted = reels.loadProgress().reels || {};
   for (const job of jobs) {
     const id = job.id;
     const track = String(job.title || id).replace(/\s+/g, " ").trim();
@@ -132,10 +149,25 @@ function candidates() {
       if (ONLY_CHANNEL && channel !== ONLY_CHANNEL) return;
       const cfg = CHANNELS[channel];
       if (!custom.file || !fs.existsSync(custom.file)) return;
-      if (custom.url && custom.videoId && !FORCE) return;
+      const key = `${id}:custom-${index + 1}`;
+      const igUploadedAt = igPosted[key]?.uploadedAt || null;
+      const alreadyPosted = Boolean(igUploadedAt);
+      if (alreadyPosted) reels.clearRankForCustomKey(key);
+      const alreadyUploaded = Boolean(custom.url && custom.videoId) || Boolean(custom.uploadedAt);
+      if (alreadyUploaded && !FORCE) return;
+      const shortRank = alreadyPosted
+        ? null
+        : normalizeShortRank(custom.shortRank, custom.priorityShort);
+      const rankActive = shortRank !== null && !alreadyUploaded;
       const range = custom.range || `${custom.start ?? 0}-${custom.end ?? 0}`;
       list.push({
         type: "custom",
+        igKey: key,
+        igUploadedAt,
+        shortRank,
+        rankActive,
+        priorityShort: Boolean(custom.priorityShort),
+        priorityActive: rankActive, // legacy alias
         id,
         job,
         index,
@@ -176,15 +208,25 @@ function candidates() {
         if (job.shortUploads?.[stateKey]?.videoId && !FORCE) continue;
         const videoPath = job[cfg.pathFields[key]] || paths[key];
         if (!fs.existsSync(videoPath)) continue;
+        const igKey = `${id}:${channel}-${key}`;
+        const igUploadedAt = igPosted[igKey]?.uploadedAt || null;
         list.push({
           type: "auto",
+          igKey,
+          igUploadedAt,
           id,
           job,
           channel,
           cfg,
           videoPath,
           label: `${id} ${channel}/${key}`,
-          title: `${cfg.prefix} ${track} | Short ${key === "start" ? "1/2" : "2/2"}`.slice(0, 100),
+          title: buildShortTitle(
+            channel,
+            cfg.prefix,
+            track,
+            key === "start" ? "1/2" : "2/2",
+            `${id}:${channel}:${key}`,
+          ),
           description: "",
           fullVideoUrl: job[cfg.urlField] || "",
           thumbPath:
@@ -200,13 +242,34 @@ function candidates() {
       }
     }
   }
-  // Custom before auto; within each group keep existing job/channel order.
-  return list.sort((a, b) => (a.type === b.type ? 0 : a.type === "custom" ? -1 : 1));
+  const igTime = (item) => {
+    const time = Date.parse(item.igUploadedAt || "");
+    return Number.isFinite(time) ? time : 0;
+  };
+  // Earlier Instagram posts are less urgent; the newest one goes first.
+  const rank = (item) => [
+    item.igUploadedAt ? 0 : 1,
+    item.igUploadedAt ? -igTime(item) : 0,
+    item.rankActive ? 0 : 1,
+    item.rankActive ? item.shortRank : Number.POSITIVE_INFINITY,
+    item.fullVideoUrl ? 0 : 1,
+    item.type === "custom" ? 0 : 1,
+  ];
+  // Equal ranks keep the existing job/channel order (V8 sort is stable).
+  return list.sort((a, b) => {
+    const left = rank(a);
+    const right = rank(b);
+    for (let i = 0; i < left.length; i += 1) {
+      if (left[i] !== right[i]) return left[i] - right[i];
+    }
+    return 0;
+  });
 }
 
 console.log(
-  `${CONFIRM ? "LIVE" : "DRY RUN"} — ${jobs.length} job(s), ${DAILY_LIMIT} short/channel/day. ` +
-    `Custom Shorts are preferred over auto Shorts.`,
+  `${CONFIRM ? "LIVE" : "DRY RUN"} — ${jobs.length} job(s), ${DAILY_LIMIT} short/channel/day` +
+    `${alternateDaysEnabled() ? ", alternate days" : ""}, 1h gap/channel. ` +
+    `Order: newest Instagram post > rank 1 > full-video URL > custom > auto.`,
 );
 if (!CONFIRM) console.log("Add --confirm to actually upload.\n");
 
@@ -219,8 +282,9 @@ for (const item of queue) {
     console.log(`  ${label} [${item.type}]: would upload ${path.basename(videoPath)}`);
     continue;
   }
-  if (!FORCE && remainingToday(channel) <= 0) {
-    console.log(`  ${label} [${item.type}]: DEFER — ${channel} short budget used (${DAILY_LIMIT}/day)`);
+  const gate = FORCE ? { ok: true } : postingStatus(channel);
+  if (!gate.ok) {
+    console.log(`  ${label} [${item.type}]: DEFER — ${channel} ${gate.reason}`);
     deferred = true;
     continue;
   }
@@ -249,7 +313,7 @@ for (const item of queue) {
     thumbPath: item.thumbPath,
     title: item.title,
     description,
-    // Comment #1 on Shorts is always the full video link; no app comment.
+    // Upload-time comment flow is controlled by NAAT_UPLOAD_COMMENT_MODE/limit.
     fullVideoUrl: fullUrl,
     tags: [
       "shorts", "naat", "islamic", "nasheed",
@@ -302,5 +366,5 @@ for (const item of queue) {
   const budget = recordUpload(id, item.budgetKey, channel);
   console.log(`  ${label}: ${receipt.url} [${budget.count}/${budget.limit} today]`);
 }
-if (deferred) console.log("\nSome shorts were deferred by the daily cap — re-run tomorrow.");
+if (deferred) console.log("\nSome shorts were deferred by the daily cap or 1h gap — re-run later.");
 console.log("\nDone.");

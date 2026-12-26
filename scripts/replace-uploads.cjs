@@ -21,14 +21,14 @@
  *   node scripts/replace-uploads.cjs <id> [id...] --confirm
  *   node scripts/replace-uploads.cjs all --confirm --force  # ignore caps/marker
  *
- * Without --confirm it is a dry run. Daily caps (3 main + 3 teenage) still
- * apply, so replacing ~10 jobs takes several days. A job is marked
+ * Without --confirm it is a dry run. Daily caps (1 main + 1 teenage) still
+ * apply, so replacing ~10 jobs takes over a week. A job is marked
  * replacementDoneAt and skipped on later runs unless --force is given.
  */
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
-const { remainingToday, DAILY_LIMITS } = require("./lib/upload-budget.cjs");
+const { postingStatus, DAILY_LIMITS } = require("./lib/upload-budget.cjs");
 const { buildSourceComment } = require("./lib/source-comment.cjs");
 
 const ROOT = path.join(__dirname, "..");

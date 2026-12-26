@@ -3,12 +3,13 @@
   Registers the capped "Naat Instagram Upload" Windows scheduled task.
 
 .DESCRIPTION
-  Runs four times a day (10:00, 13:00, 16:00, 19:00 by default) while the user
+  Runs four times a day (08:00, 12:00, 15:00, 19:00 by default) while the user
   is logged on. Each run posts at most ONE existing YouTube Short to the single
   Instagram account: custom Shorts first, auto Shorts only as fallback.
 
-  instagram-daily.cjs and instagram-reel-bot.cjs enforce a shared 4/day cap, so
-  extra triggers become successful no-ops instead of duplicate posts.
+  instagram-daily.cjs and instagram-reel-bot.cjs enforce a shared 12/day cap and
+  at least 2 hours between successful posts, so blocked triggers become
+  successful no-ops.
 
   Output is appended to queue\logs\instagram-<date>.log. Playwright runs in the
   interactive user session so security challenges can be solved if needed.
@@ -19,7 +20,7 @@
 [CmdletBinding()]
 param(
   [string]$TaskName = "Naat Instagram Upload",
-  [string[]]$Times = @("10:00", "13:00", "16:00", "19:00"),
+  [string[]]$Times = @("08:00", "12:00", "15:00", "19:00"),
   [switch]$StartNow
 )
 
@@ -55,14 +56,14 @@ Register-ScheduledTask -TaskName $TaskName `
   -Trigger $triggers `
   -Settings $settings `
   -Principal $principal `
-  -Description "Posts one existing Short to the single Instagram account per run (custom first, 4/day cap). Logs in queue\logs." `
+  -Description "Posts existing Shorts to the single Instagram account, at most 1 reel/2h (priority/full-video/custom-first). Logs in queue\logs." `
   -Force | Out-Null
 
 Write-Host "Registered task '$TaskName'"
 Write-Host "  times:    $($Times -join ', ')"
 Write-Host "  launcher: $launcher"
 Write-Host "  logs:     $root\queue\logs\instagram-<date>.log"
-Write-Host "  cap:      4 posts/day (NAAT_REELS_PER_DAY overrides)"
+Write-Host "  cap:      1 reel/2h, 12/day max (NAAT_REELS_PER_DAY / NAAT_INSTAGRAM_MIN_GAP_HOURS override)"
 
 if ($StartNow) {
   Start-ScheduledTask -TaskName $TaskName

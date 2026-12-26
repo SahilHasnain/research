@@ -1,13 +1,16 @@
 /**
- * Daily upload budget, per channel.
+ * Daily upload budget, per destination channel. Both full-video variants now
+ * share the Teenage Voice destination and therefore share that channel's slot.
  *
- *   main     -> 3/day  (NAAT_UPLOADS_PER_DAY)
- *   teenage  -> 3/day  (NAAT_TEEN_UPLOADS_PER_DAY)
+ *   main     -> 1/day  (NAAT_UPLOADS_PER_DAY)
+ *   teenage  -> 1/day  (NAAT_TEEN_UPLOADS_PER_DAY)
  *
- * Separate budgets so a teenage upload can never eat a main-channel slot.
- * Kept separate from YouTube's own quota (which allows ~6 videos/day) so a
- * backlog drains at a steady, human-looking pace. The day rolls over at local
- * midnight.
+ * Cadence: 1 upload per channel per calendar day, and only on alternate days
+ * (at least one full calendar day between upload days per channel). The
+ * alternate-day gate can be disabled with NAAT_UPLOAD_ALTERNATE_DAYS=off.
+ *
+ * The legacy main counter is retained for historical uploads only.
+ * The day rolls over at local midnight.
  *
  *   queue/uploads.json
  *   { "days": { "2026-11-17": { "main": ["srfRvUhtm2g"], "teenage": [] } } }
@@ -28,16 +31,27 @@ function today() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+function yesterday() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function alternateDaysEnabled() {
+  const raw = String(process.env.NAAT_UPLOAD_ALTERNATE_DAYS || "on").trim().toLowerCase();
+  return !["off", "false", "0", "no"].includes(raw);
+}
+
 /**
  * Optional same-day override written by scripts/daily-maintenance.cjs.
- * During the Shorts phase full uploads are reduced to 1/channel so that
- * 2 Shorts (3200 units) + 2 uploads (3200) stay under YouTube's 10,000/day.
- * The date check makes the override expire automatically.
+ * During the Shorts phase full uploads can be reduced so quota stays under
+ * YouTube's 10,000/day. The date check makes the override expire automatically.
  */
 function activeLimits() {
   const limits = {
-    main: Number(process.env.NAAT_UPLOADS_PER_DAY || 3),
-    teenage: Number(process.env.NAAT_TEEN_UPLOADS_PER_DAY || 3),
+    main: Number(process.env.NAAT_UPLOADS_PER_DAY || 1),
+    teenage: Number(process.env.NAAT_TEEN_UPLOADS_PER_DAY || 1),
   };
   try {
     const override = JSON.parse(fs.readFileSync(LIMITS_PATH, "utf-8"));
@@ -62,19 +76,61 @@ function read() {
 }
 
 /** The day's entry can be an array (older single-channel file) or an object. */
-function dayEntry(channel, data = read()) {
-  const entry = data.days[today()];
+function dayEntryFor(day, channel, data = read()) {
+  const entry = data.days[day];
   if (!entry) return [];
   if (Array.isArray(entry)) return channel === "main" ? entry : [];
   return entry[channel] || [];
+}
+
+function dayEntry(channel, data = read()) {
+  return dayEntryFor(today(), channel, data);
 }
 
 function uploadedToday(channel = "main") {
   return dayEntry(channel);
 }
 
+/** Most recent calendar day with at least one upload for the channel. */
+function lastUploadDay(channel = "main", data = read()) {
+  const days = Object.keys(data.days).sort();
+  for (let i = days.length - 1; i >= 0; i -= 1) {
+    if (dayEntryFor(days[i], channel, data).length > 0) return days[i];
+  }
+  return null;
+}
+
+function alternateDayBlocked(channel = "main") {
+  if (!alternateDaysEnabled()) return false;
+  const last = lastUploadDay(channel);
+  if (!last) return false;
+  // Uploaded today: daily cap handles it. Uploaded yesterday: alternate-day blocks.
+  return last === yesterday();
+}
+
 function remainingToday(channel = "main") {
-  return Math.max(0, (LIMITS[channel] || 0) - dayEntry(channel).length);
+  const limit = LIMITS[channel] || 0;
+  const used = dayEntry(channel).length;
+  if (used >= limit) return 0;
+  if (alternateDayBlocked(channel)) return 0;
+  return Math.max(0, limit - used);
+}
+
+/** Single gate used by upload callers. */
+function postingStatus(channel = "main") {
+  const limit = LIMITS[channel] || 0;
+  const used = dayEntry(channel).length;
+  if (used >= limit) {
+    return { ok: false, kind: "cap", reason: `daily cap reached (${limit}/day)` };
+  }
+  if (alternateDayBlocked(channel)) {
+    return {
+      ok: false,
+      kind: "alternate-day",
+      reason: "alternate-day cadence — next allowed after one day gap",
+    };
+  }
+  return { ok: true, kind: null, remaining: Math.max(0, limit - used) };
 }
 
 /** Call only after YouTube really accepted the video. Returns the day's totals. */
@@ -100,7 +156,7 @@ function recordUpload(id, channel = "main") {
     channel,
     count: ids.length,
     limit: LIMITS[channel],
-    remaining: Math.max(0, LIMITS[channel] - ids.length),
+    remaining: remainingToday(channel),
   };
 }
 
@@ -108,6 +164,10 @@ module.exports = {
   recordUpload,
   remainingToday,
   uploadedToday,
+  postingStatus,
+  lastUploadDay,
+  alternateDayBlocked,
+  alternateDaysEnabled,
   DAILY_LIMITS: LIMITS,
   DAILY_LIMIT: LIMITS.main,
 };

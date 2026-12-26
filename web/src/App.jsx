@@ -28,10 +28,19 @@ function channelLabel(channel) {
 const DOC_STATUS_LABEL = {
   queued: "Queued",
   building: "Building…",
-  done: "Done",
+  done: "Ready",
   uploaded: "Uploaded",
   failed: "Failed",
 };
+
+const DOC_STATUS_FILTERS = [
+  ["available", "Not uploaded"],
+  ["all", "Any status"],
+  ...Object.entries(DOC_STATUS_LABEL),
+];
+
+const CUSTOM_KEY_RE = /^.+:custom-\d+$/;
+const isCustomKey = (id) => CUSTOM_KEY_RE.test(String(id || ""));
 
 function fmtBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return "";
@@ -50,7 +59,7 @@ function parseClock(text) {
 }
 
 export default function App() {
-  const [library, setLibrary] = useState({ shorts: [], audio: [] });
+  const [library, setLibrary] = useState({ shorts: [], audio: [], video: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [mode, setMode] = useState("shorts");
@@ -63,9 +72,12 @@ export default function App() {
   const [activeId, setActiveId] = useState(null);
   const [shortProgress, setShortProgress] = useState(() => loadStore(SHORTS_KEY));
   const [shortsMuted, setShortsMuted] = useState(true);
+  const [videoMuted, setVideoMuted] = useState(false);
 
   // Audio state
   const [audioIndex, setAudioIndex] = useState(0);
+  const [videoIndex, setVideoIndex] = useState(0);
+  const [videoDuration, setVideoDuration] = useState(0);
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [position, setPosition] = useState(0);
@@ -82,14 +94,39 @@ export default function App() {
   const [clipJobs, setClipJobs] = useState([]);
   const [docs, setDocs] = useState({ documents: [], naats: [], counts: {} });
   const [docNaat, setDocNaat] = useState("all");
-  const [docStatus, setDocStatus] = useState("all");
+  const [docStatus, setDocStatus] = useState("available");
+  const [docChannel, setDocChannel] = useState("main");
   const [docQuery, setDocQuery] = useState("");
+  const [docNotice, setDocNotice] = useState(null);
+  const [rankDrafts, setRankDrafts] = useState({});
+  const [groupRankDrafts, setGroupRankDrafts] = useState({});
+  const [groupRankBusy, setGroupRankBusy] = useState(null);
+  const [rankBusy, setRankBusy] = useState(null);
+  const [instagramTitleDrafts, setInstagramTitleDrafts] = useState({});
+  const [instagramTitleBusy, setInstagramTitleBusy] = useState(null);
+  const [igForceBusy, setIgForceBusy] = useState(null);
+  const [igForceJobs, setIgForceJobs] = useState({});
+  const [ytForceBusy, setYtForceBusy] = useState(null);
+  const [ytForceJobs, setYtForceJobs] = useState({});
+  const [uploadRankDrafts, setUploadRankDrafts] = useState({});
+  const [syncUploadRank, setSyncUploadRank] = useState(false);
+  const [instagramSettings, setInstagramSettings] = useState({ reelsPerDay: 12, minGapHours: 2 });
+  const [instagramSettingsDraft, setInstagramSettingsDraft] = useState({ reelsPerDay: "12", minGapHours: "2" });
+  const [instagramSettingsBusy, setInstagramSettingsBusy] = useState(false);
+  const [instagramSettingsNotice, setInstagramSettingsNotice] = useState(null);
+  const [youtubeAutoEnabled, setYoutubeAutoEnabled] = useState(false);
+  const [youtubeAutoBusy, setYoutubeAutoBusy] = useState(false);
+  const [youtubeAutoNotice, setYoutubeAutoNotice] = useState(null);
+  const [modalDoc, setModalDoc] = useState(null);
 
   const shortProgressRef = useRef(shortProgress);
   const audioProgressRef = useRef(audioProgress);
   const lastShortSave = useRef(0);
   const lastAudioSave = useRef(0);
+  const igForceSeenRef = useRef({});
+  const ytForceSeenRef = useRef({});
   const videos = useRef({});
+  const videoRef = useRef(null);
   const slides = useRef({});
   const feedRef = useRef(null);
   const searchRef = useRef(null);
@@ -111,7 +148,8 @@ export default function App() {
       const res = await fetch("/api/library", { cache: "no-store" });
       if (!res.ok) throw new Error(`server returned ${res.status}`);
       const data = await res.json();
-      setLibrary({ shorts: data.shorts || [], audio: data.audio || [] });
+      const audio = data.audio || [];
+      setLibrary({ shorts: data.shorts || [], audio, video: audio });
       if (data.customJobs) setClipJobs(data.customJobs);
       if (data.customDocs) setDocs(data.customDocs);
     } catch (err) {
@@ -124,6 +162,100 @@ export default function App() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/instagram-settings", { cache: "no-store" })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `server returned ${res.status}`);
+        if (!cancelled) {
+          const settings = { reelsPerDay: data.reelsPerDay, minGapHours: data.minGapHours };
+          setInstagramSettings(settings);
+          setInstagramSettingsDraft({
+            reelsPerDay: String(settings.reelsPerDay),
+            minGapHours: String(settings.minGapHours),
+          });
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setInstagramSettingsNotice(err.message);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/youtube-auto", { cache: "no-store" })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `server returned ${res.status}`);
+        if (!cancelled) setYoutubeAutoEnabled(data.enabled === true);
+      })
+      .catch((err) => {
+        if (!cancelled) setYoutubeAutoNotice(err.message);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  const updateYoutubeAuto = useCallback(async (enabled) => {
+    setYoutubeAutoBusy(true);
+    setYoutubeAutoNotice(null);
+    try {
+      const res = await fetch("/api/youtube-auto", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `server returned ${res.status}`);
+      setYoutubeAutoEnabled(data.enabled === true);
+      setYoutubeAutoNotice(
+        data.enabled
+          ? "Automatic YouTube uploads enabled for the queue and scheduled publisher."
+          : "Automatic YouTube uploads switched off. Explicit Force Upload remains available.",
+      );
+    } catch (err) {
+      setYoutubeAutoNotice(err.message);
+    } finally {
+      setYoutubeAutoBusy(false);
+    }
+  }, []);
+
+  const saveInstagramSettings = useCallback(async () => {
+    const reelsPerDay = Number(instagramSettingsDraft.reelsPerDay);
+    const minGapHours = Number(instagramSettingsDraft.minGapHours);
+    if (!Number.isInteger(reelsPerDay) || reelsPerDay < 0 || reelsPerDay > 100) {
+      setInstagramSettingsNotice("Daily Reel cap must be a whole number from 0 to 100.");
+      return;
+    }
+    if (!Number.isFinite(minGapHours) || minGapHours < 0 || minGapHours > 168) {
+      setInstagramSettingsNotice("Minimum gap must be between 0 and 168 hours.");
+      return;
+    }
+    setInstagramSettingsBusy(true);
+    setInstagramSettingsNotice(null);
+    try {
+      const res = await fetch("/api/instagram-settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reelsPerDay, minGapHours }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `server returned ${res.status}`);
+      const settings = { reelsPerDay: data.reelsPerDay, minGapHours: data.minGapHours };
+      setInstagramSettings(settings);
+      setInstagramSettingsDraft({
+        reelsPerDay: String(settings.reelsPerDay),
+        minGapHours: String(settings.minGapHours),
+      });
+      setInstagramSettingsNotice("Instagram Reel limits saved. Auto/scheduled uploads use the new settings.");
+    } catch (err) {
+      setInstagramSettingsNotice(err.message);
+    } finally {
+      setInstagramSettingsBusy(false);
+    }
+  }, [instagramSettingsDraft]);
 
   const loadClipJobs = useCallback(
     async (announce = false) => {
@@ -165,7 +297,7 @@ export default function App() {
     (job) => job.status === "queued" || job.status === "building",
   );
   useEffect(() => {
-    if (mode !== "customs") return;
+    if (!["customs", "audio", "video"].includes(mode)) return;
     let cancelled = false;
     const loadDocs = async () => {
       try {
@@ -204,15 +336,22 @@ export default function App() {
     const needle = docQuery.trim().toLowerCase();
     return (docs.documents || []).filter((doc) => {
       if (docNaat !== "all" && doc.jobId !== docNaat) return false;
-      if (docStatus !== "all" && doc.status !== docStatus) return false;
-      if (channel !== "all" && doc.channel !== channel) return false;
+      const uploaded = Boolean(
+        doc.youtubeUploaded || doc.instagramUploaded || doc.status === "uploaded",
+      );
+      if (docStatus === "available" && uploaded) return false;
+      if (docStatus === "uploaded" && !uploaded) return false;
+      if (!["all", "available", "uploaded"].includes(docStatus) && doc.status !== docStatus) {
+        return false;
+      }
+      if (docChannel !== "all" && doc.channel !== docChannel) return false;
       if (!needle) return true;
       return [doc.naat, doc.range, doc.channel, doc.file, doc.error || ""]
         .join(" ")
         .toLowerCase()
         .includes(needle);
     });
-  }, [docs.documents, docNaat, docStatus, docQuery, channel]);
+  }, [docs.documents, docNaat, docStatus, docQuery, docChannel]);
 
   const groupedDocs = useMemo(() => {
     const groups = new Map();
@@ -226,6 +365,9 @@ export default function App() {
 
   const activeIndex = filtered.findIndex((item) => item.id === activeId);
   const currentTrack = filtered[audioIndex] || filtered[0] || null;
+  const currentVideo = filtered[videoIndex] || filtered[0] || null;
+  const clipSource = mode === "video" ? currentVideo : currentTrack;
+  const clipDuration = mode === "video" ? videoDuration : duration;
 
   useEffect(() => {
     if (!filtered.length) {
@@ -238,7 +380,10 @@ export default function App() {
     if (mode === "audio" && (audioIndex < 0 || audioIndex >= filtered.length)) {
       setAudioIndex(0);
     }
-  }, [filtered, activeId, audioIndex, mode]);
+    if (mode === "video" && (videoIndex < 0 || videoIndex >= filtered.length)) {
+      setVideoIndex(0);
+    }
+  }, [filtered, activeId, audioIndex, videoIndex, mode]);
 
   const go = useCallback(
     (delta) => {
@@ -252,11 +397,17 @@ export default function App() {
         setAudioPlaying(true);
         return;
       }
+      if (mode === "video") {
+        const from = Math.max(0, Math.min(filtered.length - 1, videoIndex));
+        const next = Math.max(0, Math.min(filtered.length - 1, from + delta));
+        setVideoIndex(next);
+        return;
+      }
       const from = activeIndex < 0 ? 0 : activeIndex;
       const next = Math.max(0, Math.min(filtered.length - 1, from + delta));
       slides.current[filtered[next].id]?.scrollIntoView({ behavior: "smooth", block: "start" });
     },
-    [filtered, activeIndex, audioIndex, mode],
+    [filtered, activeIndex, audioIndex, videoIndex, mode],
   );
 
   // Only the Short in view plays.
@@ -328,10 +479,15 @@ export default function App() {
   }, [activeId]);
 
   const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      const exit = document.exitFullscreen?.();
+      exit?.catch?.(() => {});
+      return;
+    }
     const el = slides.current[activeId]?.querySelector(".player");
     if (!el) return;
-    if (document.fullscreenElement) document.exitFullscreen();
-    else el.requestFullscreen?.();
+    const request = el.requestFullscreen?.();
+    request?.catch?.(() => {});
   }, [activeId]);
 
   // Audio playback helpers
@@ -397,6 +553,49 @@ export default function App() {
     audio.muted = audioMuted;
   }, [volume, audioMuted, audioIndex, mode]);
 
+  const playVideo = useCallback(() => {
+    const player = videoRef.current;
+    if (!player) return;
+    player.play().catch(() => {});
+  }, []);
+
+  const toggleVideoPlay = useCallback(() => {
+    const player = videoRef.current;
+    if (!player) return;
+    if (player.paused) playVideo();
+    else player.pause();
+  }, [playVideo]);
+
+  // One click on the picture starts playback; clicks in the native control
+  // strip are left to the browser so they keep their own behaviour.
+  const playVideoFromClick = useCallback(
+    (event) => {
+      const video = event.currentTarget;
+      if (event.button !== 0 || !video.paused) return;
+      const rect = video.getBoundingClientRect();
+      const controlsHeight = Math.min(72, rect.height / 4);
+      if (event.clientY >= rect.bottom - controlsHeight) return;
+      playVideo();
+    },
+    [playVideo],
+  );
+
+  const seekVideo = useCallback((delta) => {
+    const player = videoRef.current;
+    if (!player || !Number.isFinite(player.duration)) return;
+    player.currentTime = Math.max(0, Math.min(player.duration, player.currentTime + delta));
+  }, []);
+
+  const toggleVideoFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      const exit = document.exitFullscreen?.();
+      exit?.catch?.(() => {});
+      return;
+    }
+    const request = videoRef.current?.requestFullscreen?.();
+    request?.catch?.(() => {});
+  }, []);
+
   // Each track gets its own sensible starting range: the playhead for 60s,
   // pulled back if that would run past the end of the recording.
   useEffect(() => {
@@ -413,23 +612,39 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTrack?.id]);
 
-  const clipFromHere = useCallback(() => {
-    const time = audioRef.current?.currentTime;
-    if (!Number.isFinite(time)) return;
-    const from = Math.floor(time);
-    const to = duration > 0 ? Math.min(Math.floor(duration), from + 60) : from + 60;
+  // Video mode has native controls, so seed the same clip form from the start
+  // (or the current playhead once metadata is available).
+  useEffect(() => {
+    if (!currentVideo) return;
+    const from = Math.floor(videoRef.current?.currentTime || 0);
+    const total = videoDuration || 0;
+    const to = total > 0 ? Math.min(Math.floor(total), from + 60) : from + 60;
     setClipStart(fmtTime(from));
     setClipEnd(fmtTime(Math.max(from + 2, to)));
     setClipNotice(null);
     setClipError(null);
-  }, [duration]);
+    // Re-prefill only when the selected video or its duration changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentVideo?.id, videoDuration]);
+
+  const clipFromHere = useCallback(() => {
+    const player = mode === "video" ? videoRef.current : audioRef.current;
+    const time = player?.currentTime;
+    if (!Number.isFinite(time)) return;
+    const from = Math.floor(time);
+    const to = clipDuration > 0 ? Math.min(Math.floor(clipDuration), from + 60) : from + 60;
+    setClipStart(fmtTime(from));
+    setClipEnd(fmtTime(Math.max(from + 2, to)));
+    setClipNotice(null);
+    setClipError(null);
+  }, [mode, clipDuration]);
 
   const submitClip = useCallback(
     async (event) => {
       event.preventDefault();
       setClipError(null);
       setClipNotice(null);
-      const track = currentTrack;
+      const track = clipSource;
       if (!track) return;
 
       const from = parseClock(clipStart);
@@ -447,8 +662,10 @@ export default function App() {
         setClipError("A Short must be 3 minutes or shorter.");
         return;
       }
-      if (duration > 0 && to > duration + 0.5) {
-        setClipError(`This track ends at ${fmtTime(duration)}.`);
+      if (clipDuration > 0 && to > clipDuration + 0.5) {
+        setClipError(
+          `This ${mode === "video" ? "video" : "track"} ends at ${fmtTime(clipDuration)}.`,
+        );
         return;
       }
 
@@ -484,7 +701,7 @@ export default function App() {
         setClipNotice(
           `${queued.some((job) => job.duplicate) ? "Already queued" : "Queued"} ${queued.map((job) => job.range).join(" + ")} — building in the background.${skipped}`,
         );
-        const nextEnd = duration > 0 ? Math.min(duration, to + span) : to + span;
+        const nextEnd = clipDuration > 0 ? Math.min(clipDuration, to + span) : to + span;
         if (nextEnd - to >= 2) {
           setClipStart(fmtTime(to));
           setClipEnd(fmtTime(nextEnd));
@@ -495,7 +712,7 @@ export default function App() {
         setClipBusy(false);
       }
     },
-    [currentTrack, clipStart, clipEnd, duration, clipSync],
+    [clipSource, clipStart, clipEnd, clipDuration, clipSync, mode],
   );
 
   const viewShort = useCallback(
@@ -508,6 +725,254 @@ export default function App() {
     },
     [refresh],
   );
+
+  const renderYoutubeUploadControls = (item) => {
+    if (!item?.jobId) return null;
+    const channel = item.channel === "teenage" ? "teenage" : "main";
+    const key = `${item.jobId}:both`;
+    const uploadJob = ytForceJobs[key];
+    const busy = ytForceBusy === key || uploadJob?.state === "running";
+    const rankValue = uploadRankDrafts[key] ?? (item.uploadRank ?? "");
+    return (
+      <div className="youtube-upload-controls">
+        <div className="youtube-rank-control">
+          <label>
+            <span>{channel === "main" ? "No-explanation upload rank" : "Teenage-voice upload rank"}</span>
+            <input
+              type="number"
+              min="1"
+              max="9999"
+              placeholder="Rank"
+              value={rankValue}
+              disabled={Boolean(item.uploaded)}
+              onChange={(event) =>
+                setUploadRankDrafts((drafts) => ({ ...drafts, [key]: event.target.value }))
+              }
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  saveYoutubeUploadRank(item, event.currentTarget.value);
+                }
+              }}
+              aria-label={`Full video YouTube upload rank for ${item.title}`}
+              title="Prioritize this variant in automatic uploads to the Teenage Voice channel (1 = highest)"
+            />
+          </label>
+          <button
+            type="button"
+            disabled={Boolean(item.uploaded) || rankBusy === key}
+            onClick={() => saveYoutubeUploadRank(item, rankValue)}
+            title="Save full-video upload priority"
+          >
+            {rankBusy === key ? "…" : "Set rank"}
+          </button>
+          <label className="upload-rank-sync" title="Apply rank to both variants going to the Teenage Voice channel">
+            <input
+              type="checkbox"
+              checked={syncUploadRank}
+              onChange={(event) => setSyncUploadRank(event.target.checked)}
+            />
+            <span>Sync both variants</span>
+          </label>
+        </div>
+        <div className="youtube-force-control">
+          <button
+            type="button"
+            className="force-yt"
+            disabled={busy}
+            onClick={() => forceYoutubeUpload(item)}
+            title="Force both video variants to the Teenage Voice channel now (bypasses daily cap and alternate-day gate); failed attempts can be retried"
+          >
+            {busy
+              ? "Uploading…"
+              : uploadJob?.state === "error" || uploadJob?.state === "failed"
+                ? "Retry both ↻"
+                : "Force Upload both to Teenage Voice ↗"}
+          </button>
+          {uploadJob && (
+              <span className={`youtube-force-status ${uploadJob.state}`}>
+                Both variants · Teenage Voice: {uploadJob.state === "running"
+                  ? "Uploading"
+                    : uploadJob.state === "done"
+                    ? "Uploaded"
+                    : `Failed${uploadJob.error ? `: ${uploadJob.error}` : ""}`}
+              </span>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderClipPanel = (source) => {
+    if (!source) return null;
+    const kind = mode === "video" ? "video" : "track";
+    const relatedDocs = (docs.documents || [])
+      .filter((doc) => doc.jobId === source.jobId)
+      .sort((a, b) => {
+        const rankA = Number.isFinite(Number(a.shortRank)) ? Number(a.shortRank) : 1e9;
+        const rankB = Number.isFinite(Number(b.shortRank)) ? Number(b.shortRank) : 1e9;
+        if (rankA !== rankB) return rankA - rankB;
+        return String(a.range || "").localeCompare(String(b.range || ""));
+      });
+    return (
+      <div className="clip-panel">
+        <button
+          className={`clip-toggle${clipOpen ? " on" : ""}`}
+          onClick={() => setClipOpen((value) => !value)}
+          title="Queue a custom Short from this source"
+        >
+          ✂ Make Short
+          {clipJobs.length > 0 && <em className="clip-badge">{clipJobs.length}</em>}
+          <span>{clipOpen ? "−" : "+"}</span>
+        </button>
+
+        {clipOpen && (
+          <form className="clip-form" onSubmit={submitClip}>
+            <div className="clip-hint">
+              Cut a 9:16 Short from this {channelLabel(source.channel)} {kind}.{" "}
+              <button type="button" className="clip-now" onClick={clipFromHere}>
+                Start at playhead
+              </button>
+            </div>
+            <div className="clip-row">
+              <label>
+                <span>Start</span>
+                <input
+                  value={clipStart}
+                  onChange={(event) => setClipStart(event.target.value)}
+                  placeholder="0:00"
+                  inputMode="numeric"
+                  spellCheck="false"
+                />
+              </label>
+              <label>
+                <span>End</span>
+                <input
+                  value={clipEnd}
+                  onChange={(event) => setClipEnd(event.target.value)}
+                  placeholder="1:00"
+                  inputMode="numeric"
+                  spellCheck="false"
+                />
+              </label>
+              <button className="clip-submit" type="submit" disabled={clipBusy}>
+                {clipBusy ? "Queuing…" : "Queue Short"}
+              </button>
+            </div>
+            <label className="clip-sync">
+              <input
+                type="checkbox"
+                checked={clipSync}
+                onChange={(event) => setClipSync(event.target.checked)}
+              />
+              <span>Also queue on the other channel</span>
+            </label>
+            <div className="clip-note">
+              Local only — no upload · 2–180 s · branded strip · sync on by default
+            </div>
+            {clipNotice && <div className="clip-queued">{clipNotice}</div>}
+            {clipError && <div className="clip-error">{clipError}</div>}
+            {clipJobs.length > 0 && (
+              <div className="clip-queue">
+                <div className="clip-queue-head">Short queue · {clipJobs.length}</div>
+                {clipJobs.map((job) => (
+                  <div className="clip-job" key={job.id}>
+                    <span className="clip-job-range">{job.range}</span>
+                    <span className={`clip-job-status ${job.status}`}>
+                      {job.status === "queued"
+                        ? "Queued"
+                        : job.status === "building"
+                          ? "Building…"
+                          : job.status === "done"
+                            ? "Ready"
+                            : "Failed"}
+                    </span>
+                    {job.status === "done" && (
+                      <button type="button" onClick={() => viewShort(job.short?.id)}>
+                        View →
+                      </button>
+                    )}
+                    {job.status === "failed" && (
+                      <span className="clip-job-error" title={job.error || "Build failed"}>
+                        !
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {relatedDocs.length > 0 && (
+              <div className="clip-queue clip-related">
+                <div className="clip-queue-head">Custom shorts · {relatedDocs.length}</div>
+                {relatedDocs.map((doc) => {
+                  const uploaded = Boolean(
+                    doc.youtubeUploaded || doc.instagramUploaded || doc.status === "uploaded",
+                  );
+                  const canEditRank =
+                    isCustomKey(doc.id) &&
+                    !doc.youtubeUploaded &&
+                    !doc.instagramUploaded &&
+                    doc.status !== "uploaded" &&
+                    ["queued", "building", "done", "failed"].includes(doc.status);
+                  return (
+                    <div className="clip-job clip-doc" key={doc.id}>
+                      <span className="clip-job-range" title={doc.naat}>
+                        {doc.range || doc.label || "Short"}
+                      </span>
+                      <span className={`clip-job-status ${doc.status}`}>
+                        {uploaded ? "Uploaded" : doc.status}
+                      </span>
+                      {doc.shortRank != null && <span className="clip-doc-rank">#{doc.shortRank}</span>}
+                      {canEditRank && (
+                        <div className="doc-rank clip-doc-rank-edit">
+                          <input
+                            className="doc-rank-input"
+                            type="number"
+                            min="1"
+                            max="9999"
+                            placeholder="Rank"
+                            value={rankDrafts[doc.id] ?? (doc.shortRank ?? "")}
+                            onChange={(event) =>
+                              setRankDrafts((drafts) => ({
+                                ...drafts,
+                                [doc.id]: event.target.value,
+                              }))
+                            }
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.preventDefault();
+                                saveShortRank(doc, event.currentTarget.value);
+                              }
+                            }}
+                            title="Set upload rank (1 is highest). Blank/0 clears."
+                            aria-label={`Rank for ${doc.range || doc.id}`}
+                          />
+                          <button
+                            type="button"
+                            className="doc-rank-set"
+                            disabled={rankBusy === doc.id}
+                            onClick={() => saveShortRank(doc, rankDrafts[doc.id] ?? (doc.shortRank ?? ""))}
+                          >
+                            {rankBusy === doc.id ? "…" : "Set"}
+                          </button>
+                        </div>
+                      )}
+                      {doc.youtubeUrl && (
+                        <a href={doc.youtubeUrl} target="_blank" rel="noreferrer" className="clip-doc-link">
+                          YT ↗
+                        </a>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </form>
+        )}
+      </div>
+    );
+  };
 
   const openAudioFor = useCallback(
     (doc) => {
@@ -528,6 +993,276 @@ export default function App() {
     [library.audio],
   );
 
+  const saveShortRank = useCallback(
+    async (doc, value) => {
+      const text = String(value ?? "").trim();
+      setRankBusy(doc.id);
+      setDocNotice(null);
+      try {
+        const rank = text === "" || text === "0" ? null : Number(text);
+        if (rank !== null && (!Number.isInteger(rank) || rank < 1 || rank > 9999)) {
+          throw new Error("Rank must be a whole number from 1 to 9999, or blank to reset.");
+        }
+        const res = await fetch("/api/short-rank", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key: doc.id, rank }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `server returned ${res.status}`);
+        setRankDrafts((drafts) => {
+          const next = { ...drafts };
+          delete next[doc.id];
+          return next;
+        });
+        setDocNotice(
+          rank === null
+            ? `${doc.range || "This Short"} rank reset.`
+            : `${doc.range || "This Short"} rank set to ${rank} (1 is highest).`,
+        );
+        await refresh(true);
+      } catch (err) {
+        setDocNotice(err.message);
+      } finally {
+        setRankBusy(null);
+      }
+    },
+    [refresh],
+  );
+
+  const saveInstagramTitle = useCallback(async (doc, value) => {
+    const title = String(value ?? "").replace(/\s+/g, " ").trim();
+    if (title.length > 160) {
+      setDocNotice("Instagram title must be 160 characters or fewer.");
+      return;
+    }
+    setInstagramTitleBusy(doc.id);
+    setDocNotice(null);
+    try {
+      const res = await fetch("/api/instagram-title", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: doc.id, title }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `server returned ${res.status}`);
+      setInstagramTitleDrafts((drafts) => {
+        const next = { ...drafts };
+        delete next[doc.id];
+        return next;
+      });
+      setDocNotice(
+        data.title
+          ? `Instagram title saved: [No Explanation] ${data.title}`
+          : "Instagram title cleared; the naat title will be used.",
+      );
+      await refresh(true);
+    } catch (err) {
+      setDocNotice(err.message);
+    } finally {
+      setInstagramTitleBusy(null);
+    }
+  }, [refresh]);
+
+  const saveGroupRank = useCallback(
+    async (group, value) => {
+      const text = String(value ?? "").trim();
+      setGroupRankBusy(group.id);
+      setDocNotice(null);
+      try {
+        const startRank = Number(text);
+        if (!Number.isInteger(startRank) || startRank < 1 || startRank > 9999) {
+          throw new Error("Rank must be a whole number from 1 to 9999.");
+        }
+        const keys = group.items
+          .filter(
+            (doc) =>
+              isCustomKey(doc.id) &&
+              !doc.youtubeUploaded &&
+              !doc.instagramUploaded &&
+              doc.status !== "uploaded" &&
+              ["queued", "building", "done", "failed"].includes(doc.status),
+          )
+          .map((doc) => doc.id);
+        if (!keys.length) {
+          throw new Error("No editable (not uploaded) clips in this group.");
+        }
+        if (startRank + keys.length - 1 > 9999) {
+          throw new Error("Rank range must stay within 1 to 9999.");
+        }
+        const res = await fetch("/api/short-rank-group", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ keys, rank: startRank }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `server returned ${res.status}`);
+        setGroupRankDrafts((drafts) => {
+          const next = { ...drafts };
+          delete next[group.id];
+          return next;
+        });
+        setDocNotice(
+          `${group.title}: ranks ${data.startRank}–${data.endRank} applied to ${data.count} clip${data.count === 1 ? "" : "s"}.`,
+        );
+        await refresh(true);
+      } catch (err) {
+        setDocNotice(err.message);
+      } finally {
+        setGroupRankBusy(null);
+      }
+    },
+    [refresh],
+  );
+
+  const forceInstagram = useCallback(async (doc) => {
+    setIgForceBusy(doc.id);
+    setDocNotice(null);
+    try {
+      const res = await fetch("/api/instagram-force", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: doc.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `server returned ${res.status}`);
+      setIgForceJobs((jobs) => ({ ...jobs, [doc.id]: data.job }));
+      setDocNotice(`Instagram upload started for ${doc.range || doc.id}.`);
+    } catch (err) {
+      setDocNotice(err.message);
+    } finally {
+      setIgForceBusy(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!Object.values(igForceJobs).some((job) => job.state === "running")) return undefined;
+    const poll = async () => {
+      try {
+        const res = await fetch("/api/instagram-force", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        setIgForceJobs(Object.fromEntries((data.jobs || []).map((job) => [job.key, job])));
+      } catch {
+        /* keep the last known state */
+      }
+    };
+    const timer = setInterval(poll, 2000);
+    return () => clearInterval(timer);
+  }, [igForceJobs]);
+
+  useEffect(() => {
+    for (const [key, job] of Object.entries(igForceJobs)) {
+      const previous = igForceSeenRef.current[key];
+      if (job.state === previous?.state) continue;
+      if (job.state === "done") setDocNotice(`Instagram upload finished for ${key}.`);
+      if (job.state === "failed") {
+        setDocNotice(
+          `Instagram upload failed for ${key}: ${job.error || `exit ${job.exitCode}`}.`,
+        );
+      }
+    }
+    igForceSeenRef.current = igForceJobs;
+  }, [igForceJobs]);
+
+  const forceYoutubeUpload = useCallback(async (item) => {
+    const jobId = String(item?.jobId || "").trim();
+    if (!jobId) return;
+    const busyKey = `${jobId}:both`;
+    setYtForceBusy(busyKey);
+    setDocNotice(null);
+    try {
+        const res = await fetch("/api/youtube-force", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: jobId, variant: "both" }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `server returned ${res.status}`);
+        setYtForceJobs((jobs) => ({ ...jobs, [busyKey]: data.job }));
+        setDocNotice(`Both variants started for ${item.title || jobId} → Teenage Voice.`);
+    } catch (err) {
+      setDocNotice(err.message);
+    } finally {
+      setYtForceBusy(null);
+    }
+  }, []);
+
+  const saveYoutubeUploadRank = useCallback(async (item, value) => {
+    const id = String(item?.jobId || "").trim();
+    const channel = item?.channel === "teenage" ? "teenage" : "main";
+    const text = String(value ?? "").trim();
+    const rank = text === "" || text === "0" ? null : Number(text);
+    if (!id) return;
+    if (rank !== null && (!Number.isInteger(rank) || rank < 1 || rank > 9999)) {
+      setDocNotice("Rank must be a whole number from 1 to 9999, or blank/0 to reset.");
+      return;
+    }
+    const key = `${id}:${channel}`;
+    setRankBusy(key);
+    setDocNotice(null);
+    try {
+      const res = await fetch("/api/youtube-upload-rank", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, channel, rank, syncOther: syncUploadRank }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `server returned ${res.status}`);
+      setUploadRankDrafts((drafts) => {
+        const next = { ...drafts };
+        delete next[key];
+        return next;
+      });
+      setDocNotice(
+        rank === null
+          ? `Upload rank reset for ${id}${syncUploadRank ? " on both channels" : ` (${channel})`}.`
+          : `Upload rank ${rank} set for ${id}${syncUploadRank ? " on both channels" : ` (${channel})`}.`,
+      );
+      await refresh(true);
+    } catch (err) {
+      setDocNotice(err.message);
+    } finally {
+      setRankBusy(null);
+    }
+  }, [refresh, syncUploadRank]);
+
+  useEffect(() => {
+    if (!Object.values(ytForceJobs).some((job) => job.state === "running")) return undefined;
+    const poll = async () => {
+      try {
+        const res = await fetch("/api/youtube-force", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        setYtForceJobs(Object.fromEntries((data.jobs || []).map((job) => [job.key, job])));
+      } catch {
+        /* keep the last known state */
+      }
+    };
+    const timer = setInterval(poll, 2000);
+    return () => clearInterval(timer);
+  }, [ytForceJobs]);
+
+  useEffect(() => {
+    for (const [key, job] of Object.entries(ytForceJobs)) {
+      const previous = ytForceSeenRef.current[key];
+      if (job.state === previous?.state) continue;
+      if (job.state === "done") {
+        setDocNotice(`YouTube upload finished for ${key}.`);
+        refresh(true);
+      }
+      if (job.state === "error" || job.state === "failed") {
+        setDocNotice(`YouTube upload failed for ${key}: ${job.error || `exit ${job.exitCode}`}.`);
+      }
+    }
+    ytForceSeenRef.current = ytForceJobs;
+  }, [ytForceJobs, refresh]);
+
+  const openShortModal = useCallback((doc) => {
+    setDocNotice(null);
+    setModalDoc(doc);
+  }, []);
+
   const cycleNaat = useCallback(
     (delta) => {
       const options = [{ id: "all", title: "All naats" }, ...(docs.naats || [])];
@@ -539,12 +1274,26 @@ export default function App() {
     [docs.naats, docNaat],
   );
 
+  const isMuted = mode === "audio" ? audioMuted : mode === "video" ? videoMuted : shortsMuted;
+  const toggleMute = useCallback(() => {
+    if (mode === "audio") setAudioMuted((value) => !value);
+    else if (mode === "video") setVideoMuted((value) => !value);
+    else setShortsMuted((value) => !value);
+  }, [mode]);
+
   useEffect(() => {
     if (filtersOpen) searchRef.current?.focus();
   }, [filtersOpen]);
 
   useEffect(() => {
     const onKey = (event) => {
+      if (modalDoc) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          setModalDoc(null);
+        }
+        return;
+      }
       const tag = event.target?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") {
         if (event.key === "Escape") setFiltersOpen(false);
@@ -552,9 +1301,45 @@ export default function App() {
       }
       const key = event.key.toLowerCase();
 
-      if (key === "t") {
+      if (key === "t" && mode !== "customs") {
         event.preventDefault();
         setChannel((value) => (value === "teenage" ? "main" : "teenage"));
+        return;
+      }
+
+      if (mode === "video") {
+        if (key === "j") {
+          event.preventDefault();
+          seekVideo(-10);
+        } else if (key === "l") {
+          event.preventDefault();
+          seekVideo(10);
+        } else if (event.key === "ArrowLeft") {
+          event.preventDefault();
+          seekVideo(-5);
+        } else if (event.key === "ArrowRight") {
+          event.preventDefault();
+          seekVideo(5);
+        } else if (event.key === "ArrowDown") {
+          event.preventDefault();
+          go(1);
+        } else if (event.key === "ArrowUp") {
+          event.preventDefault();
+          go(-1);
+        } else if (event.key === " " || key === "k") {
+          event.preventDefault();
+          toggleVideoPlay();
+        } else if (key === "m") {
+          toggleMute();
+        } else if (key === "f") {
+          event.preventDefault();
+          toggleVideoFullscreen();
+        } else if (event.key === "/") {
+          event.preventDefault();
+          setFiltersOpen(true);
+        } else if (event.key === "Escape") {
+          setFiltersOpen(false);
+        }
         return;
       }
 
@@ -593,7 +1378,10 @@ export default function App() {
       }
 
       if (mode === "customs") {
-        if (event.key === "ArrowDown" || key === "j") {
+        if (key === "t") {
+          event.preventDefault();
+          setDocChannel((value) => (value === "teenage" ? "main" : "teenage"));
+        } else if (event.key === "ArrowDown" || key === "j") {
           event.preventDefault();
           cycleNaat(1);
         } else if (event.key === "ArrowUp" || key === "k") {
@@ -602,14 +1390,15 @@ export default function App() {
         } else if (event.key === "Enter") {
           event.preventDefault();
           const first = filteredDocs.find((doc) => doc.url);
-          if (first) viewShort(first.id);
+          if (first) openShortModal(first);
         } else if (event.key === "/") {
           event.preventDefault();
           setFiltersOpen(true);
         } else if (event.key === "Escape") {
           setFiltersOpen(false);
           setDocNaat("all");
-          setDocStatus("all");
+          setDocStatus("available");
+          setDocChannel("main");
           setDocQuery("");
         }
         return;
@@ -637,13 +1426,23 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, toggleAudioPlay, toggleShortPlay, toggleFullscreen, seekAudio, mode, cycleNaat, filteredDocs, viewShort]);
-
-  const isMuted = mode === "audio" ? audioMuted : shortsMuted;
-  const toggleMute = () => {
-    if (mode === "audio") setAudioMuted((value) => !value);
-    else setShortsMuted((value) => !value);
-  };
+  }, [
+    go,
+    toggleAudioPlay,
+    toggleShortPlay,
+    toggleVideoPlay,
+    toggleVideoFullscreen,
+    toggleFullscreen,
+    toggleMute,
+    seekAudio,
+    seekVideo,
+    mode,
+    cycleNaat,
+    filteredDocs,
+    viewShort,
+    openShortModal,
+    modalDoc,
+  ]);
 
   return (
     <div className="app">
@@ -669,6 +1468,13 @@ export default function App() {
               Audio
             </button>
             <button
+              className={mode === "video" ? "on" : ""}
+              onClick={() => setMode("video")}
+              title="Simple full-video player"
+            >
+              Videos
+            </button>
+            <button
               className={mode === "customs" ? "on" : ""}
               onClick={() => setMode("customs")}
               title="All custom Shorts"
@@ -681,7 +1487,9 @@ export default function App() {
               ? `${filteredDocs.length} / ${docs.documents?.length || 0}`
               : mode === "audio"
                 ? `${filtered.length ? Math.min(audioIndex + 1, filtered.length) : 0} / ${filtered.length}`
-                : `${filtered.length ? activeIndex + 1 : 0} / ${filtered.length}`}
+                : mode === "video"
+                  ? `${filtered.length ? Math.min(videoIndex + 1, filtered.length) : 0} / ${filtered.length}`
+                  : `${filtered.length ? activeIndex + 1 : 0} / ${filtered.length}`}
           </span>
         </div>
         <div className="hud-right">
@@ -692,8 +1500,14 @@ export default function App() {
           >
             ☰
           </button>
-          {mode === "shorts" && (
-            <button className="icon" onClick={toggleFullscreen} title="Fullscreen (F)">
+          {(mode === "shorts" || mode === "video") && (
+            <button
+              className="icon"
+              onClick={() =>
+                mode === "video" ? toggleVideoFullscreen() : toggleFullscreen()
+              }
+              title="Fullscreen (F)"
+            >
               ⛶
             </button>
           )}
@@ -714,6 +1528,9 @@ export default function App() {
               <button className={mode === "audio" ? "on" : ""} onClick={() => setMode("audio")}>
                 Audio
               </button>
+              <button className={mode === "video" ? "on" : ""} onClick={() => setMode("video")}>
+                Videos
+              </button>
               <button className={mode === "customs" ? "on" : ""} onClick={() => setMode("customs")}>
                 Customs
               </button>
@@ -722,15 +1539,21 @@ export default function App() {
           <div className="panel-row">
             <span>Channel</span>
             <div className="seg">
-              {["all", "main", "teenage"].map((value) => (
-                <button
-                  key={value}
-                  className={channel === value ? "on" : ""}
-                  onClick={() => setChannel(value)}
-                >
-                  {value === "all" ? "All" : value === "main" ? "Main" : "Teenage"}
-                </button>
-              ))}
+              {(mode === "customs" ? ["main", "teenage"] : ["all", "main", "teenage"]).map(
+                (value) => (
+                  <button
+                    key={value}
+                    className={
+                      (mode === "customs" ? docChannel : channel) === value ? "on" : ""
+                    }
+                    onClick={() =>
+                      mode === "customs" ? setDocChannel(value) : setChannel(value)
+                    }
+                  >
+                    {value === "all" ? "All" : value === "main" ? "No Explanation" : "Teenage Voice"}
+                  </button>
+                ),
+              )}
             </div>
           </div>
           {mode !== "customs" && (
@@ -754,16 +1577,76 @@ export default function App() {
             }
             placeholder="Search…"
           />
+          <section className="instagram-settings" aria-label="Instagram Reel upload limits">
+            <div className="instagram-settings-title">Instagram Reel auto-upload limits</div>
+            <div className="instagram-settings-fields">
+              <label>
+                <span>Daily cap</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value={instagramSettingsDraft.reelsPerDay}
+                  onChange={(event) => setInstagramSettingsDraft((current) => ({ ...current, reelsPerDay: event.target.value }))}
+                  aria-label="Instagram Reels per day"
+                  title="Set to 0 to pause automatic Reel uploads"
+                />
+                <small>Reels/day</small>
+              </label>
+              <label>
+                <span>Minimum gap</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="168"
+                  step="0.5"
+                  value={instagramSettingsDraft.minGapHours}
+                  onChange={(event) => setInstagramSettingsDraft((current) => ({ ...current, minGapHours: event.target.value }))}
+                  aria-label="Minimum hours between Instagram Reels"
+                  title="Set the minimum time between automatic Reel uploads"
+                />
+                <small>hours</small>
+              </label>
+              <button type="button" disabled={instagramSettingsBusy} onClick={saveInstagramSettings}>
+                {instagramSettingsBusy ? "Saving…" : "Save limits"}
+              </button>
+            </div>
+            <div className="instagram-settings-hint">
+              Current: {instagramSettings.reelsPerDay}/day · {instagramSettings.minGapHours}h gap. Force uploads bypass both; auto uploads respect the gap after any post.
+            </div>
+            {instagramSettingsNotice && <div className="instagram-settings-notice">{instagramSettingsNotice}</div>}
+          </section>
+          <section className="youtube-auto-settings" aria-label="YouTube automatic uploads">
+            <div>
+              <strong>YouTube automatic uploads</strong>
+              <span className={youtubeAutoEnabled ? "enabled" : "disabled"}>
+                {youtubeAutoEnabled ? "ON" : "OFF"}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={youtubeAutoBusy}
+              onClick={() => updateYoutubeAuto(!youtubeAutoEnabled)}
+              title="Controls unattended full-video and scheduled YouTube uploads. Force Upload remains explicit."
+            >
+              {youtubeAutoBusy ? "Saving…" : youtubeAutoEnabled ? "Switch off" : "Switch on"}
+            </button>
+            <small>Controls the automatic queue and scheduled publisher. Player Force Upload stays available.</small>
+            {youtubeAutoNotice && <small className="youtube-auto-notice">{youtubeAutoNotice}</small>}
+          </section>
           <div className="panel-foot">
             <span className="hint">
               {mode === "customs"
                 ? "↑/↓ naat · Enter open first · T channel · / filters · Esc clear"
                 : mode === "audio"
                   ? "J/L seek · ↑/↓ volume · ←/→ track · Space play · M mute · T channel · / filters"
-                  : "↑/↓ Short · Space play · F fullscreen · M mute · T channel · / filters"}
+                  : mode === "video"
+                    ? "↑/↓ video · J/L ±10s · ←/→ ±5s · Space/K play · F fullscreen · M mute · T channel · / filters"
+                    : "↑/↓ Short · Space play · F fullscreen · M mute · T channel · / filters"}
             </span>
             <button onClick={() => refresh()}>Refresh</button>
-            <button onClick={() => setFiltersOpen(false)}>Done</button>
+            <button onClick={() => setFiltersOpen(false)}>Close</button>
           </div>
         </div>
       )}
@@ -835,13 +1718,17 @@ export default function App() {
             <div className="customs-head">
               <div>
                 <h2>Custom Shorts</h2>
-                <p>Every locally built clip across all naats — queued, building, and done.</p>
+                <p>
+                  Not-uploaded clips across all naats by default — choose <strong>Uploaded</strong>{" "}
+                  in Status any time to see posted ones.
+                </p>
+                {docNotice && <p className="doc-notice">{docNotice}</p>}
               </div>
               <div className="customs-counts">
                 {[
                   ["queued", "Queued"],
                   ["building", "Building"],
-                  ["done", "Done"],
+                  ["done", "Ready"],
                   ["uploaded", "Uploaded"],
                   ["failed", "Failed"],
                 ]
@@ -869,8 +1756,7 @@ export default function App() {
               <label>
                 <span>Status</span>
                 <select value={docStatus} onChange={(event) => setDocStatus(event.target.value)}>
-                  <option value="all">Any status</option>
-                  {Object.entries(DOC_STATUS_LABEL).map(([key, label]) => (
+                  {DOC_STATUS_FILTERS.map(([key, label]) => (
                     <option key={key} value={key}>
                       {label}
                     </option>
@@ -890,7 +1776,7 @@ export default function App() {
                 className="customs-reset"
                 onClick={() => {
                   setDocNaat("all");
-                  setDocStatus("all");
+                  setDocStatus("available");
                   setDocQuery("");
                 }}
               >
@@ -911,6 +1797,44 @@ export default function App() {
                     <span className="naat-count">
                       {group.items.length} clip{group.items.length === 1 ? "" : "s"}
                     </span>
+                    {group.items.some(
+                      (doc) =>
+                        isCustomKey(doc.id) &&
+                        !doc.youtubeUploaded &&
+                        !doc.instagramUploaded &&
+                        doc.status !== "uploaded" &&
+                        ["queued", "building", "done", "failed"].includes(doc.status),
+                    ) && (
+                      <div className="doc-rank group-rank">
+                        <input
+                          className="doc-rank-input"
+                          type="number"
+                          min="1"
+                          max="9999"
+                          placeholder="Group rank"
+                          value={groupRankDrafts[group.id] ?? ""}
+                          onChange={(event) =>
+                            setGroupRankDrafts((drafts) => ({
+                              ...drafts,
+                              [group.id]: event.target.value,
+                            }))
+                          }
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") saveGroupRank(group, event.currentTarget.value);
+                          }}
+                          title="Set starting rank for all editable clips in this group (e.g. 5 → 5,6,7...)"
+                          aria-label={`Group rank for ${group.title}`}
+                        />
+                        <button
+                          className="doc-rank-set"
+                          disabled={groupRankBusy === group.id || !(groupRankDrafts[group.id] ?? "")}
+                          onClick={() => saveGroupRank(group, groupRankDrafts[group.id] ?? "")}
+                          title="Apply sequential ranks to this group"
+                        >
+                          {groupRankBusy === group.id ? "…" : "Set"}
+                        </button>
+                      </div>
+                    )}
                     {docNaat === "all" && (
                       <button className="naat-focus" onClick={() => setDocNaat(group.id)}>
                         Focus
@@ -925,51 +1849,238 @@ export default function App() {
                     </button>
                   </div>
                   <div className="doc-grid">
-                    {group.items.map((doc) => (
-                      <article className={`doc-card ${doc.status}`} key={doc.id}>
-                        <div className="doc-card-top">
-                          <span className={`chip ${doc.channel}`}>{channelLabel(doc.channel)}</span>
-                          <span className={`doc-status ${doc.status}`}>
-                            {DOC_STATUS_LABEL[doc.status] || doc.status}
-                          </span>
-                        </div>
-                        <div className="doc-range">{doc.range}</div>
-                        <div className="doc-meta">
-                          {[
-                            doc.seconds ? fmtTime(doc.seconds) : "",
-                            fmtBytes(doc.bytes),
-                            doc.modified ? new Date(doc.modified).toLocaleString() : "",
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </div>
-                        {doc.error && (
-                          <div className="doc-error" title={doc.error}>
-                            {doc.error}
+                    {group.items.map((doc) => {
+                      const uploaded = Boolean(
+                        doc.youtubeUploaded || doc.instagramUploaded || doc.status === "uploaded",
+                      );
+                      const pending = ["queued", "building", "failed"].includes(doc.status);
+                      return (
+                        <article className={`doc-card ${doc.status}`} key={doc.id}>
+                          <div className="doc-card-top">
+                            <span className={`chip ${doc.channel}`}>{channelLabel(doc.channel)}</span>
+                            {pending ? (
+                              <span className={`doc-status ${doc.status}`}>
+                                {DOC_STATUS_LABEL[doc.status] || doc.status}
+                              </span>
+                            ) : uploaded ? (
+                              <span
+                                className="doc-status uploaded"
+                                title="Uploaded to YouTube or posted to Instagram"
+                              >
+                                ✓
+                              </span>
+                            ) : null}
                           </div>
-                        )}
-                        <div className="doc-actions">
-                          {doc.url && (
-                            <button className="doc-view" onClick={() => viewShort(doc.id)}>
-                              View Short →
+                          <div className="doc-range">
+                            <span>{doc.range}</span>
+                            {!uploaded && doc.shortRank != null && (
+                              <span className="rank-badge" title="Lower number = selected sooner">
+                                RANK {doc.shortRank}
+                              </span>
+                            )}
+                          </div>
+                          <div className="doc-meta">
+                            {[
+                              doc.seconds ? fmtTime(doc.seconds) : "",
+                              fmtBytes(doc.bytes),
+                              doc.modified ? new Date(doc.modified).toLocaleString() : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </div>
+                          {isCustomKey(doc.id) && doc.channel === "main" && (
+                            <div className="instagram-title-editor">
+                              <label htmlFor={`ig-title-${doc.id}`}>Instagram Reel title</label>
+                              <div className="instagram-title-row">
+                                <input
+                                  id={`ig-title-${doc.id}`}
+                                  type="text"
+                                  maxLength={160}
+                                  placeholder={doc.naat || "Write a title for this clip"}
+                                  value={instagramTitleDrafts[doc.id] ?? doc.instagramTitle ?? ""}
+                                  disabled={doc.instagramUploaded}
+                                  onChange={(event) =>
+                                    setInstagramTitleDrafts((drafts) => ({
+                                      ...drafts,
+                                      [doc.id]: event.target.value,
+                                    }))
+                                  }
+                                  onKeyDown={(event) => {
+                                    if (event.key === "Enter") {
+                                      event.preventDefault();
+                                      saveInstagramTitle(doc, event.currentTarget.value);
+                                    }
+                                  }}
+                                  title="The [No Explanation] prefix is added automatically to the Reel caption."
+                                />
+                                <button
+                                  type="button"
+                                  disabled={doc.instagramUploaded || instagramTitleBusy === doc.id}
+                                  onClick={() => saveInstagramTitle(
+                                    doc,
+                                    instagramTitleDrafts[doc.id] ?? doc.instagramTitle ?? "",
+                                  )}
+                                >
+                                  {instagramTitleBusy === doc.id ? "Saving…" : "Save"}
+                                </button>
+                              </div>
+                              <small>
+                                Prefix added automatically: <strong>[No Explanation]</strong>
+                                {doc.instagramUploaded ? " · already posted" : ""}
+                              </small>
+                            </div>
+                          )}
+                          {doc.error && (
+                            <div className="doc-error" title={doc.error}>
+                              {doc.error}
+                            </div>
+                          )}
+                          <div className="doc-actions">
+                            {isCustomKey(doc.id) && !uploaded && (
+                              <div className="doc-rank">
+                                <input
+                                  className="doc-rank-input"
+                                  type="number"
+                                  min="1"
+                                  max="9999"
+                                  placeholder="Rank"
+                                  value={rankDrafts[doc.id] ?? (doc.shortRank ?? "")}
+                                  onChange={(event) =>
+                                    setRankDrafts((drafts) => ({
+                                      ...drafts,
+                                      [doc.id]: event.target.value,
+                                    }))
+                                  }
+                                  onKeyDown={(event) => {
+                                    if (event.key === "Enter") saveShortRank(doc, event.currentTarget.value);
+                                  }}
+                                  title="1 = highest. Lower ranks are selected first for Reels + Shorts."
+                                  aria-label={`Rank for ${doc.naat} ${doc.range}`}
+                                />
+                                <button
+                                  className="doc-rank-set"
+                                  disabled={
+                                    rankBusy === doc.id || !(rankDrafts[doc.id] ?? doc.shortRank)
+                                  }
+                                  onClick={() => saveShortRank(doc, rankDrafts[doc.id] ?? doc.shortRank)}
+                                  title="Save rank (1 = highest)"
+                                >
+                                  {rankBusy === doc.id ? "…" : "Set"}
+                                </button>
+                                {doc.shortRank != null && (
+                                  <button
+                                    className="doc-rank-reset"
+                                    disabled={rankBusy === doc.id}
+                                    onClick={() => {
+                                      setRankDrafts((drafts) => ({ ...drafts, [doc.id]: "" }));
+                                      saveShortRank(doc, "");
+                                    }}
+                                    title="Remove this Short's rank"
+                                  >
+                                    Reset
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                            {doc.channel === "main" && (
+                              <button
+                                className="doc-ig-force"
+                                disabled={
+                                  igForceBusy === doc.id ||
+                                  igForceJobs[doc.id]?.state === "running"
+                                }
+                                onClick={() => forceInstagram(doc)}
+                                title="Start a real Instagram upload now (bypasses daily cap and 2h gap; auto uploads still respect the 2h gap after it)"
+                              >
+                                {igForceBusy === doc.id || igForceJobs[doc.id]?.state === "running"
+                                  ? "Posting…"
+                                  : "Force IG ↗"}
+                              </button>
+                            )}
+                            {doc.url && (
+                              <button className="doc-view" onClick={() => openShortModal(doc)}>
+                                View Short ↗
+                              </button>
+                            )}
+                            <button className="doc-audio" onClick={() => openAudioFor(doc)}>
+                              Audio
                             </button>
-                          )}
-                          <button className="doc-audio" onClick={() => openAudioFor(doc)}>
-                            Audio
-                          </button>
-                          {doc.youtubeUrl && (
-                            <a href={doc.youtubeUrl} target="_blank" rel="noreferrer" className="doc-yt">
-                              YouTube ↗
-                            </a>
-                          )}
-                        </div>
-                      </article>
-                    ))}
+                            {doc.youtubeUrl && (
+                              <a href={doc.youtubeUrl} target="_blank" rel="noreferrer" className="doc-yt">
+                                YouTube ↗
+                              </a>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
                   </div>
                 </section>
               ))
             )}
           </div>
+        </main>
+      ) : mode === "video" ? (
+        <main className="video-stage">
+          {currentVideo && (
+            <div className="video-layout">
+              <section className="video-player-wrap">
+                <video
+                  key={currentVideo.id}
+                  ref={videoRef}
+                  className="video-player"
+                  src={currentVideo.url}
+                  poster={currentVideo.thumb}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  muted={videoMuted}
+                  onClick={playVideoFromClick}
+                  onLoadedMetadata={(event) => {
+                    event.currentTarget.volume = 1;
+                    event.currentTarget.muted = videoMuted;
+                    setVideoDuration(event.currentTarget.duration || 0);
+                  }}
+                  onEnded={() => go(1)}
+                />
+                <div className="video-meta">
+                  <span className={`chip ${currentVideo.channel}`}>
+                    {channelLabel(currentVideo.channel)}
+                  </span>
+                  <span className="part">{currentVideo.label}</span>
+                  {currentVideo.uploaded && currentVideo.youtubeUrl && (
+                    <a href={currentVideo.youtubeUrl} target="_blank" rel="noreferrer">
+                      YouTube ↗
+                    </a>
+                  )}
+                  {renderYoutubeUploadControls(currentVideo)}
+                </div>
+                <h1 className="track-title" title={currentVideo.title}>
+                  {currentVideo.title}
+                </h1>
+                {docNotice && <p className="doc-notice">{docNotice}</p>}
+                {renderClipPanel(currentVideo)}
+              </section>
+
+              <nav className="track-list" aria-label="Videos">
+                {filtered.map((item, index) => (
+                  <button
+                    key={item.id}
+                    className={`track-item${index === videoIndex ? " on" : ""}`}
+                    onClick={() => go(index - videoIndex)}
+                    title={item.title}
+                  >
+                    {item.thumb && <img className="t-thumb" src={item.thumb} alt="" loading="lazy" />}
+                    <span className="t-text">
+                      <span className={`chip ${item.channel}`}>{channelLabel(item.channel)}</span>
+                      <span className="t-title">{item.title}</span>
+                      <span className="t-label">{item.label}</span>
+                    </span>
+                  </button>
+                ))}
+              </nav>
+            </div>
+          )}
         </main>
       ) : (
         <main className="audio-stage">
@@ -998,10 +2109,12 @@ export default function App() {
                       ↗
                     </a>
                   )}
+                  {renderYoutubeUploadControls(currentTrack)}
                 </div>
                 <h1 className="track-title" title={currentTrack.title}>
                   {currentTrack.title}
                 </h1>
+                {docNotice && <p className="doc-notice">{docNotice}</p>}
 
                 <div className="seek-row">
                   <span>{fmtTime(position)}</span>
@@ -1050,95 +2163,7 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="clip-panel">
-                  <button
-                    className={`clip-toggle${clipOpen ? " on" : ""}`}
-                    onClick={() => setClipOpen((value) => !value)}
-                    title="Queue a custom Short from this track"
-                  >
-                    ✂ Make Short
-                    {clipJobs.length > 0 && <em className="clip-badge">{clipJobs.length}</em>}
-                    <span>{clipOpen ? "−" : "+"}</span>
-                  </button>
-
-                  {clipOpen && (
-                    <form className="clip-form" onSubmit={submitClip}>
-                      <div className="clip-hint">
-                        Cut a 9:16 Short from this {channelLabel(currentTrack.channel)} track.{" "}
-                        <button type="button" className="clip-now" onClick={clipFromHere}>
-                          Start at playhead
-                        </button>
-                      </div>
-                      <div className="clip-row">
-                        <label>
-                          <span>Start</span>
-                          <input
-                            value={clipStart}
-                            onChange={(event) => setClipStart(event.target.value)}
-                            placeholder="0:00"
-                            inputMode="numeric"
-                            spellCheck="false"
-                          />
-                        </label>
-                        <label>
-                          <span>End</span>
-                          <input
-                            value={clipEnd}
-                            onChange={(event) => setClipEnd(event.target.value)}
-                            placeholder="1:00"
-                            inputMode="numeric"
-                            spellCheck="false"
-                          />
-                        </label>
-                        <button className="clip-submit" type="submit" disabled={clipBusy}>
-                          {clipBusy ? "Queuing…" : "Queue Short"}
-                        </button>
-                      </div>
-                      <label className="clip-sync">
-                        <input
-                          type="checkbox"
-                          checked={clipSync}
-                          onChange={(event) => setClipSync(event.target.checked)}
-                        />
-                        <span>Also queue on the other channel</span>
-                      </label>
-                      <div className="clip-note">
-                        Local only — no upload · 2–180 s · branded strip · sync on by default
-                      </div>
-                      {clipNotice && <div className="clip-queued">{clipNotice}</div>}
-                      {clipError && <div className="clip-error">{clipError}</div>}
-                      {clipJobs.length > 0 && (
-                        <div className="clip-queue">
-                          <div className="clip-queue-head">Short queue · {clipJobs.length}</div>
-                          {clipJobs.map((job) => (
-                            <div className="clip-job" key={job.id}>
-                              <span className="clip-job-range">{job.range}</span>
-                              <span className={`clip-job-status ${job.status}`}>
-                                {job.status === "queued"
-                                  ? "Queued"
-                                  : job.status === "building"
-                                    ? "Building…"
-                                    : job.status === "done"
-                                      ? "Ready"
-                                      : "Failed"}
-                              </span>
-                              {job.status === "done" && (
-                                <button type="button" onClick={() => viewShort(job.short?.id)}>
-                                  View →
-                                </button>
-                              )}
-                              {job.status === "failed" && (
-                                <span className="clip-job-error" title={job.error || "Build failed"}>
-                                  !
-                                </span>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </form>
-                  )}
-                </div>
+                {renderClipPanel(currentTrack)}
 
                 <audio
                   ref={audioRef}
@@ -1178,6 +2203,79 @@ export default function App() {
         <div className="empty">
           <h2>Nothing here</h2>
           <p>Press / to change filters.</p>
+        </div>
+      )}
+
+      {modalDoc && (
+        <div className="modal-backdrop" onMouseDown={() => setModalDoc(null)}>
+          <section
+            className="short-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Custom Short ${modalDoc.range || ""}`}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <header className="short-modal-head">
+              <div>
+                <span className={`chip ${modalDoc.channel}`}>{channelLabel(modalDoc.channel)}</span>
+                <strong>{modalDoc.naat}</strong>
+                <span className="short-modal-range">{modalDoc.range}</span>
+                {modalDoc.shortRank != null && (
+                  <span className="rank-badge">RANK {modalDoc.shortRank}</span>
+                )}
+              </div>
+              <button className="modal-close" onClick={() => setModalDoc(null)} title="Close (Esc)">
+                ✕
+              </button>
+            </header>
+            <video
+              key={modalDoc.id}
+              className="short-modal-video"
+              src={modalDoc.url}
+              controls
+              autoPlay
+              playsInline
+              preload="metadata"
+              onLoadedMetadata={(event) => {
+                event.currentTarget.muted = false;
+                event.currentTarget.volume = 1;
+              }}
+            />
+            <footer className="short-modal-foot">
+              <span>{fmtBytes(modalDoc.bytes)}</span>
+              {docNotice && (
+                <span className="modal-notice" title={docNotice}>
+                  {docNotice}
+                </span>
+              )}
+              <div className="short-modal-actions">
+                {modalDoc.channel === "main" && (
+                  <button
+                    className="doc-ig-force"
+                    disabled={
+                      igForceBusy === modalDoc.id ||
+                      igForceJobs[modalDoc.id]?.state === "running"
+                    }
+                    onClick={() => forceInstagram(modalDoc)}
+                    title="Start a real Instagram upload now (bypasses daily cap and 2h gap; auto uploads still respect the 2h gap after it)"
+                  >
+                    {igForceBusy === modalDoc.id || igForceJobs[modalDoc.id]?.state === "running"
+                      ? "Posting…"
+                      : "Force IG ↗"}
+                  </button>
+                )}
+                <button
+                  className="modal-open-feed"
+                  onClick={() => {
+                    viewShort(modalDoc.id);
+                    setModalDoc(null);
+                  }}
+                >
+                  Open in Shorts feed →
+                </button>
+              </div>
+            </footer>
+          </section>
         </div>
       )}
     </div>

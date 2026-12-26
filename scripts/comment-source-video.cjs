@@ -54,14 +54,15 @@ function stamp(id, extra) {
 const data = load();
 const job = data.jobs.find((j) => j.id === jobId);
 if (!job) throw new Error(`No job ${jobId} in queue/jobs.json`);
-if (!job.youtubeUrl && !DRY_RUN) throw new Error(`${jobId} has not been uploaded yet — nothing to link to`);
+const noExplanationUrl = job.teenNoExplanationYoutubeUrl || job.youtubeUrl;
+if (!noExplanationUrl && !DRY_RUN) throw new Error(`${jobId} has not been uploaded yet — nothing to link to`);
 if (job.sourceCommentStatus === "commented" && !FORCE) {
   console.log(`${job.id} already commented: ${job.sourceCommentUrl}`);
   console.log("Use --force to comment again.");
   process.exit(0);
 }
 
-const link = job.youtubeUrl || "https://youtu.be/<upload-pending>";
+const link = noExplanationUrl || "https://youtu.be/<upload-pending>";
 const templateIndex = pickTemplate(job);
 const text = buildSourceComment(job, link);
 console.log(`[${job.id}] source comment for "${job.title}"`);

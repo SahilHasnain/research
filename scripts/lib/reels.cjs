@@ -4,10 +4,13 @@
  *
  * There is no separate Reel generation here. Candidates are read directly from
  * queue/jobs.json:
- *   - custom Shorts (job.customShorts)   -> always preferred
+ *   - web-ranked customs                -> rank 1 first (set in Customs)
+ *   - Shorts with a full-video URL       -> preferred
+ *   - other custom Shorts               -> preferred over autos
  *   - auto Shorts (first/last minute)    -> only after customs are exhausted
  *
- * Both main and teenage Shorts are posted to the SAME Instagram account.
+ * Only main (No Explanation) Shorts are posted to Instagram now. Teenage Shorts
+ * stay in the YouTube/local pipeline but are never selected for Instagram.
  * Credentials and caption defaults come from naat-collection's env file:
  *   D:/Projects/naat-collection/.env.naat-collection
  *   INSTAGRAM_USERNAME, INSTAGRAM_PASSWORD, PLAY_STORE_URL, TITLE_PREFIX
@@ -17,10 +20,13 @@
  */
 const fs = require("fs");
 const path = require("path");
+const { normalizeShortRank } = require("./short-rank.cjs");
+const { updateJob } = require("./queue-store.cjs");
 
 const ROOT = path.join(__dirname, "..", "..");
 const JOBS_FILE = path.join(ROOT, "queue", "jobs.json");
 const PROGRESS_FILE = path.join(ROOT, "queue", "reels.json");
+const SETTINGS_FILE = path.join(ROOT, "queue", "instagram-settings.json");
 const ENV_FILE = "D:/Projects/naat-collection/.env.naat-collection";
 
 /** Minimal dotenv loader — no dependency, and values are never logged. */
@@ -84,17 +90,101 @@ function today() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+const DEFAULT_DAILY_LIMIT = 12;
+const DEFAULT_MIN_GAP_MS = 2 * 60 * 60 * 1000;
+
+function loadSettings() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf8"));
+    return {
+      reelsPerDay: Number.isInteger(Number(raw.reelsPerDay)) && Number(raw.reelsPerDay) >= 0
+        ? Number(raw.reelsPerDay) : null,
+      minGapHours: Number.isFinite(Number(raw.minGapHours)) && Number(raw.minGapHours) >= 0
+        ? Number(raw.minGapHours) : null,
+      updatedAt: raw.updatedAt || null,
+    };
+  } catch {
+    return { reelsPerDay: null, minGapHours: null, updatedAt: null };
+  }
+}
+
+function saveSettings({ reelsPerDay, minGapHours }) {
+  const cap = Number(reelsPerDay);
+  const gap = Number(minGapHours);
+  if (!Number.isInteger(cap) || cap < 0 || cap > 100) {
+    throw new Error("Daily Reel cap must be a whole number from 0 to 100");
+  }
+  if (!Number.isFinite(gap) || gap < 0 || gap > 168) {
+    throw new Error("Minimum gap must be between 0 and 168 hours");
+  }
+  const settings = { reelsPerDay: cap, minGapHours: gap, updatedAt: new Date().toISOString() };
+  fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
+  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
+  return settings;
+}
+
 function dailyLimit() {
+  const settings = loadSettings();
+  if (settings.reelsPerDay !== null) return settings.reelsPerDay;
   const raw = process.env.NAAT_REELS_PER_DAY;
   // An explicit 0 is valid and disables posting (used for safe no-op tests).
-  // Only unset/empty/invalid values fall back to the default cap of 4.
-  if (raw === undefined || String(raw).trim() === "") return 4;
+  // Only unset/empty/invalid values fall back to the default cap.
+  if (raw === undefined || String(raw).trim() === "") return DEFAULT_DAILY_LIMIT;
   const value = Number(raw);
-  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : 4;
+  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : DEFAULT_DAILY_LIMIT;
+}
+
+function minimumGapMs() {
+  const settings = loadSettings();
+  if (settings.minGapHours !== null) return Math.floor(settings.minGapHours * 60 * 60 * 1000);
+  const raw = process.env.NAAT_INSTAGRAM_MIN_GAP_HOURS;
+  if (raw === undefined || String(raw).trim() === "") return DEFAULT_MIN_GAP_MS;
+  const hours = Number(raw);
+  return Number.isFinite(hours) && hours >= 0
+    ? Math.floor(hours * 60 * 60 * 1000)
+    : DEFAULT_MIN_GAP_MS;
+}
+
+function lastUploadAt() {
+  const times = Object.values(loadProgress().reels || {})
+    .map((record) => Date.parse(record.uploadedAt || ""))
+    .filter((value) => Number.isFinite(value));
+  return times.length ? Math.max(...times) : null;
+}
+
+function formatWait(ms) {
+  const minutes = Math.ceil(ms / 60_000);
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return hours ? `${hours}h ${rest}m` : `${rest}m`;
+}
+
+/** Milliseconds left before the minimum gap allows another post. */
+function gapRemainingMs() {
+  const last = lastUploadAt();
+  if (last === null) return 0;
+  return Math.max(0, last + minimumGapMs() - Date.now());
+}
+
+/** Single gate used by the scheduler, bot, and status output. */
+function postingStatus() {
+  const postedToday = uploadedToday().length;
+  const limit = dailyLimit();
+  if (postedToday >= limit) {
+    return { ok: false, reason: `daily cap reached (${limit}/day)` };
+  }
+  const wait = gapRemainingMs();
+  if (wait > 0) {
+    const gapHours = Number((minimumGapMs() / 3_600_000).toFixed(1));
+    return { ok: false, reason: `${gapHours}h gap — next allowed in ${formatWait(wait)}` };
+  }
+  return { ok: true };
 }
 
 function uploadedToday() {
-  return loadProgress().days[today()] || [];
+  const progress = loadProgress();
+  const day = today();
+  return (progress.days[day] || []).filter((key) => !progress.reels?.[key]?.forced);
 }
 
 function remainingToday() {
@@ -106,8 +196,9 @@ function captionFor(short) {
   const prefix = (process.env.TITLE_PREFIX || "").trim();
   // Custom titles already carry their own [No Explanation] / [Teenage Voice]
   // brand; auto Shorts use the plain job title, so add the right one here.
-  const brandPrefix = short.channel === "teenage" ? "[Teenage Voice]" : prefix;
-  let title = short.title || short.jobTitle || "";
+  const brandPrefix = short.channel === "teenage" ? "[Teenage Voice]" : prefix || "[No Explanation]";
+  let title = short.instagramTitle || short.title || short.jobTitle || "";
+  if (short.instagramTitle) title = title.replace(/^\[No Explanation\]\s*/i, "");
   if (brandPrefix && !title.startsWith(brandPrefix)) title = `${brandPrefix} ${title}`;
   const full = (short.fullVideoUrl || "").trim();
   const store = (process.env.PLAY_STORE_URL || "").trim();
@@ -124,8 +215,8 @@ function captionFor(short) {
 }
 
 /**
- * Every existing YouTube Short, normalised to one shape. Custom clips come
- * first in the returned order; the caller can then choose how many it wants.
+ * Every existing YouTube Short, normalised to one shape. Web-priority customs
+ * are marked here; selectShorts() applies the full ranking.
  */
 function collectShorts({ jobId, channel } = {}) {
   const items = [];
@@ -144,10 +235,14 @@ function collectShorts({ jobId, channel } = {}) {
         type: options.type,
         label: options.label,
         title: options.title || jobTitle,
+        instagramTitle: options.instagramTitle || "",
         file: path.relative(ROOT, options.file).replace(/\\/g, "/"),
         modified: stat.mtime.toISOString(),
         youtubeUrl: options.youtubeUrl || null,
+        youtubeUploaded: Boolean(options.youtubeUrl),
         fullVideoUrl: options.fullVideoUrl || null,
+        shortRank: options.shortRank ?? null,
+        priorityShort: Boolean(options.shortRank || options.priorityShort),
       });
     };
 
@@ -160,9 +255,12 @@ function collectShorts({ jobId, channel } = {}) {
         type: "custom",
         label: custom.range ? `Custom ${custom.range}` : "Custom clip",
         title: custom.title || jobTitle,
+        instagramTitle: custom.instagramTitle || "",
         file: custom.file,
         youtubeUrl: custom.url || null,
         fullVideoUrl: ch === "teenage" ? job.teenYoutubeUrl : job.youtubeUrl,
+        shortRank: normalizeShortRank(custom.shortRank, custom.priorityShort),
+        priorityShort: Boolean(custom.priorityShort),
       });
     });
 
@@ -190,8 +288,11 @@ function collectShorts({ jobId, channel } = {}) {
 }
 
 /**
- * Candidates for dry run / upload. Custom Shorts always sort before auto ones;
- * within each group the newest file wins. Already-posted keys are skipped.
+ * Candidates for dry run / upload.
+ *
+ * Ranking: web rank (1 = highest), then Shorts with a full-video YouTube URL,
+ * then customs over autos, then newest file. A rank is cleared once the Short
+ * has been uploaded to YouTube or posted to Instagram.
  */
 function selectShorts({
   jobId,
@@ -201,37 +302,101 @@ function selectShorts({
   key,
 } = {}) {
   const progress = loadProgress();
-  let items = collectShorts({ jobId, channel });
+  // Instagram is main-only from now on; teenage Shorts stay YouTube/local only.
+  let items = collectShorts({ jobId, channel }).filter((item) => item.channel === "main");
   if (key) items = items.filter((item) => item.key === key);
   if (!force) items = items.filter((item) => !progress.reels[item.key]?.uploadedAt);
+
+  for (const item of items) {
+    const done =
+      item.type === "custom" &&
+      (item.youtubeUploaded || Boolean(progress.reels[item.key]?.uploadedAt));
+    if (done && item.shortRank !== null) {
+      clearRankForCustomKey(item.key);
+      item.shortRank = null;
+    }
+    item.rankActive = item.shortRank !== null;
+    item.priorityActive = item.rankActive; // legacy alias
+  }
+  const rank = (item) => [
+    item.rankActive ? 0 : 1,
+    item.rankActive ? item.shortRank : Number.POSITIVE_INFINITY,
+    item.fullVideoUrl ? 0 : 1,
+    item.type === "custom" ? 0 : 1,
+  ];
   items.sort((a, b) => {
-    if (a.type !== b.type) return a.type === "custom" ? -1 : 1;
+    const left = rank(a);
+    const right = rank(b);
+    for (let i = 0; i < left.length; i += 1) {
+      if (left[i] !== right[i]) return left[i] - right[i];
+    }
     return String(b.modified).localeCompare(String(a.modified));
   });
   return items.slice(0, Math.max(1, Number(count) || 2));
 }
 
+/** Remove the web rank once a custom Short is done on either platform. */
+function clearRankForCustomKey(key) {
+  const match = /^(.+):custom-(\d+)$/.exec(String(key || ""));
+  if (!match) return;
+  const index = Number(match[2]) - 1;
+  try {
+    updateJob(match[1], (job) => {
+      const custom = job?.customShorts?.[index];
+      if (!custom) return null;
+      const hadRank =
+        custom.shortRank != null ||
+        custom.rankSetAt ||
+        custom.priorityShort ||
+        custom.prioritySetAt;
+      if (!hadRank) return null;
+      delete custom.shortRank;
+      delete custom.rankSetAt;
+      delete custom.priorityShort;
+      delete custom.prioritySetAt;
+      job.updatedAt = new Date().toISOString();
+      return true;
+    });
+  } catch (err) {
+    console.error(`Cannot clear rank for ${key}: ${err.message}`);
+  }
+}
+
 /** Only called after Instagram confirms the post. Idempotent per key. */
-function recordUpload(short) {
+function recordUpload(short, { force = false } = {}) {
   const progress = loadProgress();
   const day = today();
   const ids = progress.days[day] || [];
-  if (!ids.includes(short.key)) ids.push(short.key);
-  progress.days[day] = ids;
+  const forced = Boolean(force);
+  if (!forced && !ids.includes(short.key)) ids.push(short.key);
+  // Forced uploads bypass the daily cap and minimum gap, but they still count
+  // as the last post so auto uploads respect the gap after them.
+  if (forced) progress.days[day] = ids.filter((key) => key !== short.key);
+  else progress.days[day] = ids;
 
   const keep = Object.keys(progress.days).sort().slice(-30);
   const days = {};
   for (const d of keep) days[d] = progress.days[d];
   progress.days = days;
 
-  const { modified, youtubeUrl, ...stored } = short;
+  const { modified, youtubeUrl, shortRank, rankActive, priorityShort, priorityActive, ...stored } = short;
   progress.reels[short.key] = {
     ...stored,
     caption: captionFor(short),
     uploadedAt: new Date().toISOString(),
+    ...(forced ? { forced: true } : {}),
   };
   saveProgress(progress);
-  return { key: short.key, count: ids.length, limit: dailyLimit(), remaining: remainingToday() };
+  clearRankForCustomKey(short.key);
+  const counted = (progress.days[day] || []).filter((key) => !progress.reels?.[key]?.forced);
+  return {
+    key: short.key,
+    forced,
+    count: counted.length,
+    limit: dailyLimit(),
+    remaining: Math.max(0, dailyLimit() - counted.length),
+    nextAllowedAt: new Date(Date.now() + minimumGapMs()).toISOString(),
+  };
 }
 
 function postedRecords() {
@@ -249,11 +414,19 @@ module.exports = {
   loadProgress,
   saveProgress,
   dailyLimit,
+  minimumGapMs,
+  lastUploadAt,
+  gapRemainingMs,
+  postingStatus,
   uploadedToday,
   remainingToday,
+  loadSettings,
+  saveSettings,
+  SETTINGS_FILE,
   captionFor,
   collectShorts,
   selectShorts,
+  clearRankForCustomKey,
   recordUpload,
   postedRecords,
 };

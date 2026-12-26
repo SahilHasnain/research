@@ -4,14 +4,15 @@
  * Auth tokens come from D:\Projects\naat-collection\.env.naat-collection
  *
  * Usage:
- *   node yt/upload-video.cjs [--meta <file>] [--channel main|teenage] [--confirm]
+ *   node yt/upload-video.cjs [--meta <file>] [--channel teenage] [--confirm]
  *
- * Defaults: --meta yt/upload-metadata.json --channel main  (dry run unless --confirm)
+ * Defaults: --meta yt/upload-metadata.json --channel teenage  (dry run unless --confirm)
  */
 const fs = require("fs");
 const path = require("path");
 const dotenv = require("dotenv");
 const { google } = require("googleapis");
+const { shouldPostComment, recordComment, remainingToday: remainingUploadComments, dailyLimit: uploadCommentLimit } = require("../scripts/lib/upload-comment.cjs");
 
 const ENV_PATH = "D:/Projects/naat-collection/.env.naat-collection";
 const CHANNELS = {
@@ -34,13 +35,14 @@ function arg(name, fallback) {
 }
 
 const META_PATH = path.resolve(arg("--meta", path.join(__dirname, "upload-metadata.json")));
-const CHANNEL_KEY = arg("--channel", "main");
+const CHANNEL_KEY = arg("--channel", "teenage");
 const CONFIRM = process.argv.includes("--confirm");
 const RESULT_PATH = META_PATH.replace(/\.json$/, "-result.json");
 
 dotenv.config({ path: ENV_PATH });
 
 if (!CHANNELS[CHANNEL_KEY]) throw new Error(`Unknown --channel "${CHANNEL_KEY}" (use main|teenage)`);
+if (CHANNEL_KEY !== "teenage") throw new Error("Uploads to the main channel are disabled.");
 const CHANNEL = CHANNELS[CHANNEL_KEY];
 const meta = JSON.parse(fs.readFileSync(META_PATH, "utf-8"));
 
@@ -247,32 +249,43 @@ async function getChannel(youtube) {
     ),
   );
 
-  // Shorts carry meta.fullVideoUrl: post ONLY the full-video comment (comment
-  // budget is limited). Full videos keep the old single app comment.
+  // Upload-time comments are configurable: NAAT_UPLOAD_COMMENT_MODE
+  // (on|app|full|off) and NAAT_UPLOAD_COMMENTS_PER_DAY (default 1).
+  // Shorts carry meta.fullVideoUrl: post the full-video link comment.
+  // Full videos post the app/Play Store comment.
   if (process.argv.includes("--comment")) {
-    const app = process.env.APP_NAME || "Owais Raza Qadri";
-    const comments = [];
-    if (meta.fullVideoUrl) {
-      comments.push(`Watch the full naat: ${meta.fullVideoUrl}`);
-    } else if (process.env.PLAY_STORE_URL) {
-      comments.push(CHANNEL.comment(app, process.env.PLAY_STORE_URL));
-    }
-    for (const text of comments) {
-      try {
-        const c = await youtube.commentThreads.insert({
-          part: ["snippet"],
-          requestBody: {
-            snippet: {
-              videoId: id,
-              topLevelComment: {
-                snippet: { textOriginal: text },
+    const hasFullVideoUrl = Boolean(meta.fullVideoUrl);
+    const gate = shouldPostComment({ hasFullVideoUrl });
+    if (!gate.ok) {
+      console.log(`Comment skipped: ${gate.reason}`);
+    } else {
+      const app = process.env.APP_NAME || "Owais Raza Qadri";
+      const comments = [];
+      if (hasFullVideoUrl) {
+        comments.push(`Watch the full naat: ${meta.fullVideoUrl}`);
+      } else if (process.env.PLAY_STORE_URL) {
+        comments.push(CHANNEL.comment(app, process.env.PLAY_STORE_URL));
+      }
+      for (const text of comments) {
+        try {
+          const c = await youtube.commentThreads.insert({
+            part: ["snippet"],
+            requestBody: {
+              snippet: {
+                videoId: id,
+                topLevelComment: {
+                  snippet: { textOriginal: text },
+                },
               },
             },
-          },
-        });
-        console.log(`Comment added: ${c.data.id} — ${text.slice(0, 80)} (pin manually if desired)`);
-      } catch (err) {
-        console.warn(`Comment failed (${text.slice(0, 40)}...): ${err.message}`);
+          });
+          const left = recordComment();
+          console.log(
+            `Comment added: ${c.data.id} — ${text.slice(0, 80)} (${left} left today, limit ${uploadCommentLimit()}/day)`,
+          );
+        } catch (err) {
+          console.warn(`Comment failed (${text.slice(0, 40)}...): ${err.message}`);
+        }
       }
     }
   }

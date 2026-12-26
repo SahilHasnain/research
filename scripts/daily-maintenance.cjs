@@ -3,13 +3,13 @@
  * One unattended run per day, just after local midnight.
  *
  * Phase A — while reprocessed jobs still need publishing:
- *   run replace-uploads.cjs with the normal 3 main + 3 teenage caps.
+ *   run replace-uploads.cjs with the normal 1 main + 1 teenage cap.
  *
  * Phase B — once every replacement is done:
  *   lower the full-upload caps to 1/channel (queue/daily-limits.json) and run
- *   upload-shorts.cjs. That leaves ~3200 units for the two daily Shorts inside
- *   YouTube's 10,000-unit quota (1 full upload/channel = 3200, comments ~300,
- *   thumbnails ~300).
+ *   upload-shorts.cjs. Shorts now default to 5/channel/day with a 1-hour gap
+ *   and prioritize the most recent Instagram posts. Lower NAAT_SHORTS_PER_DAY
+ *   if your YouTube quota is still the default 10,000 units/day.
  *
  * The normal "Naat Research Queue" task keeps running every 30 min and reads
  * the same budget files, so it automatically respects the reduced caps.
@@ -18,6 +18,7 @@ const fs = require("fs");
 const path = require("path");
 const https = require("https");
 const { spawnSync } = require("child_process");
+const youtubeAuto = require("./lib/youtube-auto.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const QUEUE_PATH = path.join(ROOT, "queue", "jobs.json");
@@ -113,6 +114,11 @@ function run(script, args) {
 }
 
 (async () => {
+  if (!youtubeAuto.autoUploadEnabled()) {
+    console.log("Automatic YouTube uploads are switched off in the web controls — no scheduled uploads attempted.");
+    process.exit(0);
+  }
+
   if (!(await waitForNetwork())) {
     console.log("Network still unavailable — no uploads attempted; a later trigger will retry.");
     process.exit(1);
@@ -120,7 +126,7 @@ function run(script, args) {
 
   let code = 0;
   if (pending.length) {
-    setLimits(3, 3, `replacement phase — ${pending.length} job(s) left`);
+    setLimits(1, 1, `replacement phase — ${pending.length} job(s) left`);
     console.log(`Publishing ${pending.length} reprocessed job(s): ${pending.map((j) => j.id).join(", ")}`);
     code = run("scripts/replace-uploads.cjs", ["all", "--confirm"]);
   } else {

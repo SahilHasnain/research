@@ -13,10 +13,10 @@ rem Commenting on third-party (source) videos: approved, so enabled here.
 rem Manual runs can override with --no-source-comment.
 set "NAAT_SOURCE_COMMENT=on"
 
-rem Upload cap per calendar day (YouTube quota allows ~6; keep it human).
+rem Upload cap per calendar day: 1 full video per channel.
 rem Main and teenage channels have separate budgets. --force overrides.
-set "NAAT_UPLOADS_PER_DAY=3"
-set "NAAT_TEEN_UPLOADS_PER_DAY=3"
+set "NAAT_UPLOADS_PER_DAY=1"
+set "NAAT_TEEN_UPLOADS_PER_DAY=1"
 
 rem keep the 20 most recent logs
 powershell -NoProfile -Command "Get-ChildItem '%LOGDIR%\*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -Skip 20 | Remove-Item -Force -ErrorAction SilentlyContinue" >nul 2>&1

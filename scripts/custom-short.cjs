@@ -11,14 +11,19 @@
  * Usage:
  *   node scripts/custom-short.cjs            # interactive, asks before uploading
  *   node scripts/custom-short.cjs --dry-run  # build nothing, upload nothing
- *   node scripts/custom-short.cjs --force    # ignore the daily Shorts cap
+ *   node scripts/custom-short.cjs --force    # ignore the daily Shorts cap/gap
  */
 const fs = require("fs");
 const path = require("path");
 const readline = require("readline");
 const { spawnSync } = require("child_process");
 const { buildClip, probeDuration } = require("./lib/shorts.cjs");
-const { remainingToday, recordUpload, DAILY_LIMIT } = require("./lib/short-budget.cjs");
+const {
+  remainingToday,
+  recordUpload,
+  postingStatus,
+  DAILY_LIMIT,
+} = require("./lib/short-budget.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const QUEUE_PATH = path.join(ROOT, "queue", "jobs.json");
@@ -218,8 +223,9 @@ async function main() {
   if (fs.existsSync(output) && !DRY_RUN) {
     console.log("Clip file already exists — it will be reused.");
   }
-  if (!FORCE && remainingToday(channel) <= 0 && !DRY_RUN) {
-    console.log(`\nDEFER — ${channel} Shorts budget used up (${DAILY_LIMIT}/day). Nothing built.`);
+  const gate = FORCE ? { ok: true } : postingStatus(channel);
+  if (!gate.ok && !DRY_RUN) {
+    console.log(`\nDEFER — ${channel} ${gate.reason}. Nothing built.`);
     process.exit(2);
   }
   const confirm = DRY_RUN ? "" : (await ask("\nBuild and upload? [y/N]: ")).trim().toLowerCase();

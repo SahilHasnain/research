@@ -176,11 +176,14 @@ if (cmd === "add") {
       `${j.id}  ${j.status.padEnd(10)}  ${where}${note}${comment}${teen}${teenComment}  ${j.addedAt}`,
     );
   }
-  const { remainingToday: uploadsLeft, DAILY_LIMITS } = require("./lib/upload-budget.cjs");
+  const { postingStatus: uploadStatus, DAILY_LIMITS } = require("./lib/upload-budget.cjs");
   const { remainingToday: commentsLeft, DAILY_LIMIT: commentCap } = require("./lib/source-comment.cjs");
+  const fmtUpload = (ch) => {
+    const s = uploadStatus(ch);
+    return s.ok ? `${DAILY_LIMITS[ch] - (s.remaining || 0)}/${DAILY_LIMITS[ch]} ready` : s.reason;
+  };
   console.log(
-    `\nuploads today: main ${DAILY_LIMITS.main - uploadsLeft("main")}/${DAILY_LIMITS.main}` +
-      `, teenage ${DAILY_LIMITS.teenage - uploadsLeft("teenage")}/${DAILY_LIMITS.teenage}` +
+    `\nuploads: main ${fmtUpload("main")}, teenage ${fmtUpload("teenage")}` +
       `   source comments today: ${commentCap - commentsLeft()}/${commentCap}`,
   );
 } else if (cmd === "set") {

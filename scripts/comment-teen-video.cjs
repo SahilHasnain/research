@@ -69,16 +69,16 @@ const job = data.jobs.find((j) => j.id === jobId);
 if (!job) throw new Error(`No job ${jobId} in queue/jobs.json`);
 if (!job.teenYoutubeUrl && !DRY_RUN) throw new Error(`${jobId} has no teenage upload yet — nothing to comment on`);
 
-// No main upload exists when no explanation segments were detected. There is no
-// "[No Explanation]" video to link, so mark it skipped rather than post a bad link.
-if (!job.youtubeUrl) {
+// Link the Teenage Voice version to the no-explanation version on the same channel.
+const noExplanationUrl = job.teenNoExplanationYoutubeUrl || job.youtubeUrl;
+if (!noExplanationUrl) {
   stamp(job.id, {
     teenCommentStatus: "skipped",
-    teenCommentSkipReason: "noMainUpload — no [No Explanation] version exists for this job",
+    teenCommentSkipReason: "noNoExplanationUpload — no [No Explanation] version exists for this job",
     teenCommentError: undefined,
     teenCommentNote: undefined,
   });
-  console.log(`[${job.id}] no main upload — teenage link-back comment skipped`);
+  console.log(`[${job.id}] no no-explanation upload — teenage link-back comment skipped`);
   process.exit(0);
 }
 
@@ -91,7 +91,7 @@ if (job.teenCommentStatus === "commented" && !FORCE) {
   process.exit(0);
 }
 
-const mainUrl = job.youtubeUrl;
+const mainUrl = noExplanationUrl;
 const templateIndex = pickTemplate(job);
 const text = buildTeenComment(job, mainUrl);
 console.log(`[${job.id}] teenage comment for "${job.title}"`);

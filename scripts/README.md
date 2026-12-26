@@ -45,10 +45,11 @@ sections below for full details.
    `noExplanationSegments: true`).
 5. MP3s are deleted; the detection JSON is kept so more clips can be cut later
    without re-running the model.
-6. That video is uploaded to YouTube (main channel, public) with a
-   **band-styled thumbnail** (the original artwork + "NO EXPLANATION") and the
-   Play Store comment; the URL is stored in `queue/jobs.json` as `youtubeUrl`.
-   **Skipped for no-explanation jobs.**
+6. Both the no-explanation cut and teenage-voice version are uploaded to the
+   **Teenage Voice channel**. Their URLs are stored separately as
+   `teenNoExplanationYoutubeUrl` and `teenYoutubeUrl`; both variants share the
+   destination's one-upload-per-alternate-day budget. New main-channel uploads
+   are disabled.
 7. A comment is left on the **original** naat video pointing at that upload
    (see [Source video comment](#source-video-comment)). **Also skipped for
    no-explanation jobs** — there is no main upload to link to.
@@ -154,6 +155,13 @@ for a single manual run.
 
 ## YouTube upload
 
+Unattended YouTube publishing is controlled by the local web UI (Filters →
+YouTube automatic uploads) and stored in `queue/youtube-auto-settings.json`.
+It defaults to **off**. When off, `process-queue.cjs` keeps processing files
+locally but does not automatically upload full videos or teenage versions, and
+the scheduled daily publisher skips its replacement/Shorts upload phase.
+Explicit player **Force Upload** and manual upload commands remain available.
+
 Uploads go through `yt/upload-video.cjs` (tokens, receipt, Play Store comment)
 and are driven by `scripts/upload-queue-video.cjs`, which
 builds the metadata from the job and records the result back into
@@ -161,8 +169,10 @@ builds the metadata from the job and records the result back into
 
 - **channel** `main` → `GOOGLE_REFRESH_TOKEN`, title `[No Explanation] <title>`
 - **privacy** `public` (override with `--privacy unlisted|private`)
-- **comment** the same `📲 Download the <app> app: <link>` comment, posted after
-  the upload (`--no-comment` to skip)
+- **comment** upload-time comments are configurable: `NAAT_UPLOAD_COMMENT_MODE=on|app|full|off`
+  (default `on`) and `NAAT_UPLOAD_COMMENTS_PER_DAY=1` (default). Full uploads post the
+  app/Play Store comment; Shorts post the full-video link comment. Use `--no-comment` to
+  skip for a run.
 - **thumbnail** the source video's own artwork is fetched (`maxresdefault` →
   `sddefault` → `hqdefault` → `mqdefault`), then `scripts/lib/thumbnail-render.ps1`
   stamps the **band** style on it — bottom gradient, accent rule, yellow
@@ -174,13 +184,14 @@ builds the metadata from the job and records the result back into
   (`Content-Range`), so a dropped connection (ECONNRESET) resumes from the last
   byte the server acknowledged instead of restarting a 500 MB request
 - **idempotent**: a job that already has `youtubeUrl` is skipped unless `--force`
-- **daily cap**: at most **3 uploads per calendar day** (`NAAT_UPLOADS_PER_DAY`),
-  tracked by video id in `queue/uploads.json` (idempotent, so a retried upload
-  cannot use two slots). When the slots are gone, `uploadPending()` returns
-  nothing and the queue processor stops before cutting more video — jobs stay
-  `pending` for the next day. The wrapper exits 3 (a deferral, not a failure) if
-  it is called anyway; `--force` overrides. This is separate from YouTube's own
-  quota (~6 videos/day).
+- **daily cap + cadence**: at most **1 upload per channel per calendar day**, and only on
+  **alternate days** (at least one full calendar day gap between upload days per channel).
+  Defaults: `NAAT_UPLOADS_PER_DAY=1`, `NAAT_TEEN_UPLOADS_PER_DAY=1`,
+  `NAAT_UPLOAD_ALTERNATE_DAYS=on`. Tracked by video id in `queue/uploads.json` (idempotent,
+  so a retried upload cannot use two slots). When the gate blocks, `uploadPending()` returns
+  nothing and the queue processor defers uploads — jobs stay `pending` for the next allowed
+  day. The wrapper exits 3 (a deferral, not a failure) if called anyway; `--force` overrides.
+  This is separate from YouTube's own quota (~6 videos/day).
 - **retries**: 3 attempts per job in the pipeline (`NAAT_UPLOAD_ATTEMPTS`), and
   `done` jobs without `youtubeUrl` are picked up again by the next queue run
   (an upload failure is recorded as `uploadError`, the cut video is kept)
@@ -229,8 +240,8 @@ node scripts/upload-queue-video.cjs <id> --channel teenage --dry-run
 node scripts/comment-teen-video.cjs <id> --dry-run  # preview the comment text
 ```
 
-- **separate daily budget**: at most **3 teenage uploads per day**
-  (`NAAT_TEEN_UPLOADS_PER_DAY`), tracked under `teenage` in
+- **separate daily budget/cadence**: at most **1 teenage upload per day**, on **alternate days**
+  (`NAAT_TEEN_UPLOADS_PER_DAY=1`, `NAAT_UPLOAD_ALTERNATE_DAYS=on`), tracked under `teenage` in
   `queue/uploads.json` — a teenage upload never consumes a main-channel slot
   (and vice versa). `--force` overrides.
 - a teenage upload is retried on the next queue run while its
@@ -254,8 +265,9 @@ comment, this is our own video, so no opt-in env is needed).
   comment there — a crashed run can never create a second comment
 - text is built by `scripts/lib/teen-comment.cjs`: quotes the naat title, rotates
   through four phrasings, and contains exactly one link (no hashtags/emoji)
-- **3 comments/day** cap (`NAAT_TEEN_COMMENTS_PER_DAY`) in
-  `queue/teen-comments.json`; deferrals stay `pending` and retry on a later run
+- **3 comments/day** cap by default (`NAAT_TEEN_COMMENTS_PER_DAY`, default `3`) in
+  `queue/teen-comments.json`; deferrals stay `pending` and retry on a later run. Set to `0`
+  to disable.
 - **skipped for no-explanation jobs** — there is no main upload, so there would
   be no `[No Explanation]` video to link to
 - `--no-teen-comment` disables it for a run; `--force` / `--dry-run` behave like
@@ -288,8 +300,8 @@ is not fixed:
 - one of four phrasings is chosen per video (stable hash of the id), rotated so
   consecutive videos do not repeat
 - exactly one link, no hashtags, no emojis, no "subscribe" wording
-- at most **3 per day** (`NAAT_SOURCE_COMMENTS_PER_DAY`), counted in
-  `queue/source-comments.json`
+- at most **3 per day** by default (`NAAT_SOURCE_COMMENTS_PER_DAY`, default `3`), counted in
+  `queue/source-comments.json`; set `0` to disable
 - never on our own videos; skipped when the source has comments disabled or
   when our channel already has a top-level comment on it
 - one comment per source video, status kept in `queue/jobs.json`
@@ -383,8 +395,8 @@ Safety:
 - `--confirm` is required; without it nothing is changed
 
 Only jobs marked `reprocessedAt` are selected, so newly queued playlist videos
-are never mistaken for replacements. Daily caps still apply (3 main + 3
-teenage), so replacing ~10 jobs takes several days. Jobs already replaced are
+are never mistaken for replacements. Daily caps still apply (1 main + 1
+teenage), so replacing ~10 jobs takes over a week. Jobs already replaced are
 skipped; use `--force` to bypass the caps and that marker. State fields:
 `replacementDoneAt`, `replacementMainUrl`, `replacementTeenUrl`,
 `replacementError`. See [Unattended rollout](#unattended-rollout-daily-task) to
@@ -418,9 +430,10 @@ format:
 [Teenage Voice] Tu Shamm e Risalat Hai - ... | Short 5:33-6:29
 ```
 
-It shares the normal Shorts budget (`queue/short-uploads.json`, 1/channel/day)
-and refuses to build anything when the channel's cap is used. `--dry-run` shows
-the plan without building or uploading; `--force` ignores the cap. Upload
+It shares the normal Shorts budget (`queue/short-uploads.json`, 5/channel/day
+with a 1-hour gap) and refuses to build anything when the channel's cap or gap
+blocks it. `--dry-run` shows the plan without building or uploading; `--force`
+ignores the cap/gap. Upload
 records are appended to the job's `customShorts` array, and the clip is saved
 in `cut/<id> - <title> - custom <start>-<end>.mp4`.
 
@@ -432,14 +445,17 @@ main queue task's :05 run, then repeats every 2 hours as a retry safety net:
 
 1. **Replacement phase** — while any `reprocessedAt` job still lacks
    `replacementDoneAt`, it runs `replace-uploads.cjs all --confirm` with the
-   normal 3 main + 3 teenage caps.
+   normal 1 main + 1 teenage cap.
 2. **Shorts phase** — once every replacement is done, it writes
    `queue/daily-limits.json` with `main: 1, teenage: 1` and runs
-   `upload-shorts.cjs all --confirm`. **Custom Shorts are always preferred over
-   the auto first/last-minute Shorts**; autos are only a fallback when no
-   customs remain. Reducing full uploads to 1/channel keeps the two daily
-   Shorts (2 × 1600 units) within YouTube's 10,000-unit quota. The normal
-   processor reads the same override, so it slows down automatically.
+   `upload-shorts.cjs all --confirm`. Candidates are ranked **most-recent
+   Instagram post → web rank (1 = highest) → full-video YouTube URL available →
+   custom Shorts → auto first/last-minute Shorts**. A ranked Short keeps its
+   rank until it has been uploaded on that platform; customs are still preferred
+   over autos. Shorts default to **5/channel/day** with a **1-hour gap per
+   channel**; lower `NAAT_SHORTS_PER_DAY` if your YouTube quota is still the
+   default 10,000 units/day. The normal processor reads the same full-upload
+   budget, so it slows down automatically.
 
 The override is date-stamped and expires by itself. `queue/maintenance-last-run.json`
 only closes the day when the run **succeeded**; a network outage or upload error
@@ -482,14 +498,25 @@ npm run shorts:rebuild        # add --force to regenerate existing files
 Custom Shorts use the same strip for the chosen channel.
 
 **Uploading is opt-in and quota-controlled.** Each upload costs 1600 YouTube
-quota units, so shorts have their own budget of **1 per channel per day**
-(`NAAT_SHORTS_PER_DAY`, `queue/short-uploads.json`):
+quota units, so shorts have their own budget of **5 per channel per day** with
+at least **1 hour between uploads on the same channel**
+(`NAAT_SHORTS_PER_DAY`, `NAAT_SHORTS_MIN_GAP_HOURS`, `queue/short-uploads.json`):
 
 ```bash
 node scripts/upload-shorts.cjs all            # preview
 node scripts/upload-shorts.cjs all --confirm  # upload
 node scripts/upload-shorts.cjs all --confirm --channel teenage
 ```
+
+Five per channel can exceed a default 10,000-unit quota, so lower
+`NAAT_SHORTS_PER_DAY` if you hit quota errors. `--force` is the only way to
+bypass the cap/gap.
+
+YouTube priority follows Instagram recency first: if Shorts **a, b, c, d, e**
+were posted to Instagram with **e** last, YouTube considers **e** first. After
+that come web-ranked Shorts, then ones with a full-video URL, then customs, then
+auto first/last-minute Shorts. Instagram-posted Shorts keep no stored rank, but
+their recency still drives YouTube order.
 
 Titles are `[No Explanation] <title> | Short 1/2` / `2/2` (or `[Teenage Voice] …`).
 The description links to the **full video first** (`Full naat: …`), then the app
@@ -513,20 +540,35 @@ No YouTube calls, no uploads, no network access outside your machine. For UI
 development: `npm run shorts:web:api` in one terminal and `npm run shorts:web:dev`
 in another (Vite proxies `/api` and `/media` to port 8787).
 
+To start both dev servers automatically at logon, run:
+
+```bash
+npm run dev:install-startup          # hidden per-user Startup launcher, no admin needed
+npm run dev:install-startup -- -StartNow   # install and run it once immediately
+```
+
+The launcher installs `naat-dev-servers.vbs` in the current user's Startup
+folder and calls `scripts/start-dev-servers.ps1`, which skips any server whose
+port is already listening. The frontend is pinned to **5174** (because 5173 is
+busy) and Vite proxies `/api` and `/media` to the API on 8787. Logs go to
+`queue\logs\dev-*.log`. There is no Task Scheduler entry with this method; from an elevated shell,
+`npm run task:install-dev` registers a real **Naat Dev Servers** logon task
+instead.
+
 The feed is a vertical scroll-snap list; the visible video autoplays muted and
 the others pause. **All player UI stays visible at all times** — nothing fades or
 auto-hides, and there are no on-video arrow buttons. Navigate with the scroll
 wheel/trackpad or the keys below. Keys: `↑/↓` (or `J/K`) next/previous, `Space` play/pause, `M` mute,
 `F` fullscreen, `/` filters, `Esc` close filters. `T` switches the channel filter
-between teenage and main/no-explanation in either mode. Channel/status filters and
+between teenage and main/no-explanation in any mode. Channel/status filters and
 search live behind the ☰ button. Watch position is saved per Short in browser
 `localStorage` and restored when you return. The small ↗ badge opens the YouTube
 upload when one is recorded in the queue.
 
 ### Audio mode
 
-The **Shorts / Audio / Customs** toggle at the top-left switches modes. Audio is
-a focused listening view. It streams the audio from the exact full MP4s used for uploads —
+The **Shorts / Audio / Videos / Customs** toggle at the top-left switches modes.
+Audio is a focused listening view. It streams the audio from the exact full MP4s used for uploads —
 `videoOutput` (main cut) and `teenVideoOutput` (teenage voice) — through a plain
 HTML `<audio>` element, so there is no video layer to go black and no external
 player dependency. A branded artwork panel shows the channel and title, with a
@@ -544,10 +586,25 @@ is deliberately off — browsers block unmuted autoplay, so use the large play
 button. Everything stays local: sources are `/media/...` URLs served by the
 localhost-only API.
 
-#### Queueing a custom Short from a track
+### Video mode
+
+**Videos** is the simple fourth mode. It plays the same full local MP4s through
+one plain `<video>` element with native controls — no custom overlay, no
+auto-hiding UI, and no autoplay. Sound starts on, not muted. A compact playlist
+on the right switches between tracks; the current row is highlighted. Click the
+picture once or press `Space` to start playback. Use `↑/↓` for previous/next,
+`J`/`L` to seek back/forward 10 s, `←`/`→` to seek 5 s, `Space` or `K` to
+play/pause, `F` to enter or leave fullscreen, `M` to mute, `T` to toggle channel,
+and `/` for filters. `Esc` closes filters or lets the browser leave fullscreen.
+When a video ends, the next one is selected.
+**✂ Make Short** is available under the player here too, with the same form and
+background queue as Audio mode. Like Audio mode, sources are `/media/...` URLs
+from the localhost-only API.
+
+#### Queueing a custom Short from Audio or Video mode
 
 The **✂ Make Short** button under the controls opens a small form for the current
-track. Start/End accept `m:ss` (or `h:mm:ss`) and are prefilled from the playhead
+track or video. Start/End accept `m:ss` (or `h:mm:ss`) and are prefilled from the playhead
 for 60 seconds; **Start at playhead** re-grabs the current position. Ranges must
 be 2–180 s and inside the file. **Queue Short** POSTs to `POST /api/custom-short`
 and returns immediately — the encode runs in a background worker, so you can
@@ -572,64 +629,116 @@ build. Re-submitting an identical range never creates a duplicate row.
 
 ### Customs mode — all custom Short documents
 
-The **Customs** mode button shows every custom Short record from **all naats** in
-one place: locally built files that are `Done`/`Uploaded`, plus live `Queued`,
-`Building…`, and `Failed` submissions. It reads `GET /api/custom-documents`, which
-merges `job.customShorts` from `queue/jobs.json` with the in-memory build queue.
+The **Customs** mode button shows custom Short records from **all naats** in one
+place. It reads `GET /api/custom-documents`, which merges `job.customShorts` from
+`queue/jobs.json` with the in-memory build queue. It opens on **Main** only and
+shows **Not uploaded** clips by default; switch to **Teenage** with the Channel
+filter or `T`, and choose **Uploaded** in Status any time to see posted ones.
 
 Cards are grouped under their naat. Filter by naat (dropdown, or **Focus** on a
 group), by status, by channel with `T`, or by free-text search over ranges and
-files. **View Short →** jumps straight to that clip in Shorts mode; **Audio**
-opens the matching full track for that naat and channel. The view polls every
-second while a build is pending and every five seconds otherwise, so queued jobs
-move to `Done` on their own. Keys: `↑/↓` (or `J/K`) cycle naats, `Enter` opens the
-first ready Short, `/` filters, `Esc` clears filters.
+files. A locally built Short that is not uploaded yet shows no status word;
+once it is uploaded to YouTube or posted to Instagram it shows **✓** instead.
+Only `Queued`, `Building…`, and `Failed` keep their text labels. **View Short ↗**
+opens that clip in a modal over the Customs list with native video controls and
+sound on by default (not muted); **Audio** opens the matching full track for
+that naat and channel. Close the modal with **✕**, the backdrop, or `Esc`;
+**Open in Shorts feed →** switches to the full-screen Shorts player if you want
+it later.
+
+The numeric **Rank** field on a custom Short card does not start a separate
+upload queue — it saves `shortRank` in `queue/jobs.json`, where **1 is highest**.
+Lower ranks are selected first by both the Instagram Reel selector and the
+YouTube Shorts uploader, ahead of other customs and autos, until that Short is
+uploaded or posted on **either** platform. Once that happens the rank is removed
+from `queue/jobs.json`, the card shows **✓**, and its rank controls disappear.
+Edit the number and press **Set** (or `Enter`) at any time while it is still
+pending; blank, `0`, or **Reset** clears it. Shorts whose naat has a full-video
+YouTube URL are preferred next, which keeps caption/comment links working. The
+view polls every second while a build is pending and every five seconds
+otherwise, so queued jobs appear on their own once built. Keys: `↑/↓` (or `J/K`)
+cycle naats, `Enter` opens the first ready Short in a modal, `/` filters, `Esc`
+closes the modal or resets filters to **Main / Not uploaded**.
+
+Every main-channel card also has **Force IG ↗**, and the same button appears in
+that Short's modal player. Pressing it is an explicit approval: the localhost
+API starts the real Instagram bot for that exact Short immediately, bypassing
+the 12/day cap and the 2-hour minimum gap. Forced uploads do not count toward
+the daily cap, but auto uploads still respect the 2-hour gap after any upload,
+including a forced one. Only one web-forced upload runs at a time;
+the button shows **Posting…** while it is active, and the result appears in the
+Customs notice or inside the modal footer. Output is logged to
+`queue/logs/instagram-force-<timestamp>-<key>.log`.
 
 ## Instagram uploads (existing Shorts only)
 
 `scripts/instagram-reel-bot.cjs` does **not** create Reels. It uploads the 9:16
 MP4s that are already prepared for YouTube, read straight from `queue/jobs.json`:
 
-1. **Custom Shorts first** (`job.customShorts`) — the clips you cut yourself.
-2. **Auto Shorts only as fallback** — the first/last-minute files
+Ranking (same `shortRank` the Customs view edits):
+
+1. **Web-ranked custom Shorts first** — rank `1` is highest; set or reset in
+   Customs at any time.
+2. **Shorts with a full-video YouTube URL** — so captions/comments can link to
+   the full naat.
+3. **Other custom Shorts** (`job.customShorts`) — the clips you cut yourself.
+4. **Auto Shorts only as fallback** — the first/last-minute files
    (`shortStartPath`, `shortEndPath`, `teenShortStartPath`, `teenShortEndPath`).
 
-Both main and teenage Shorts are posted to the **same Instagram account**.
+A rank stops applying once that key has been uploaded to YouTube or posted to
+Instagram; the saved rank is cleared from `queue/jobs.json` at that point.
+Instagram is **main-only** now: teenage Shorts remain in the YouTube/local
+pipeline but are never selected or posted here.
+
 Credentials and caption defaults are loaded (never printed) from
 `D:/Projects/naat-collection/.env.naat-collection`: `INSTAGRAM_USERNAME`,
 `INSTAGRAM_PASSWORD`, `PLAY_STORE_URL` and `TITLE_PREFIX`. Shell
 environment variables override the file.
 
 ```bash
-npm run reels                                   # next 2 Shorts (DRY RUN)
+npm run reels                                   # next Shorts (DRY RUN)
 npm run reels -- --job=tsOgTlK9ZH8               # one naat
-npm run reels -- --channel=teenage --count=3     # only teenage
+npm run reels -- --count=3                       # next three main Shorts
 npm run reels -- --key=<short key>               # preview an exact Short
 npm run reels:list                              # posted history + next up
 npm run reels:upload                            # EXPLICIT opt-in: next Short
 npm run reels:upload -- --job=...                # a Short from one naat
 npm run reels:upload -- --key=<short key>        # an exact Short
+npm run reels:upload -- --key=<key> --force      # bypass daily cap and 2h gap
 ```
 
-The default is a dry run: it lists candidates (custom first), prints each
+The default is a dry run: it lists candidates in rank order, prints each
 caption, writes no media and opens no browser. Posted keys are skipped unless
-`--force` is given. Post history and the daily counter live in `queue/reels.json`.
+`--force` is given. `--channel=teenage` is rejected with a clear error; main is
+the only Instagram channel. Post history and the daily counter live in
+`queue/reels.json`.
 
 Captions put the **full video link first** (`Full naat: …`) and the app second
-(`App: …`). After a successful post the bot adds two comments in the same order:
-full video link, then app link. Comment posting is best-effort — a UI mismatch is
-logged and never causes a duplicate upload.
+(`App: …`). After a successful post the bot adds two comments: the full video
+link first, then **`check the bio for the app link.`** instead of a second URL. Set
+`NAAT_INSTAGRAM_APP_COMMENT` to override that text, or to an empty string to skip
+the second comment. Comment posting is best-effort — a UI mismatch is logged and
+never causes a duplicate upload.
 
 Posting uses a persistent Playwright profile (`scripts/instagram-profile/`), a
 human-like click sequence, a pause for security challenges, and an `uploadedAt`
-marker written only after Instagram confirms. The shared cap is **4 posts/day**
-(`NAAT_REELS_PER_DAY` overrides it; set it to `0` to make every trigger a
-successful no-op).
+marker written only after Instagram confirms. Security challenges and the final
+publish wait now each allow **up to 10 minutes** before failing. The shared cap
+is **12 posts/day** with **at least 2 hours between successful posts** (1 reel/2h)
+(`NAAT_REELS_PER_DAY` and `NAAT_INSTAGRAM_MIN_GAP_HOURS` override them; set the
+cap to `0` to make every trigger a successful no-op).
+
+Scheduled runs retry transient network failures up to **3 attempts** with
+escalating 2/4-minute backoff, which keeps the worst case around 36 minutes
+inside the 45-minute task limit (`NAAT_INSTAGRAM_RETRY_ATTEMPTS` /
+`NAAT_INSTAGRAM_RETRY_DELAY_MS` override these).
 
 Manual posting still requires the explicit `--upload` flag. In addition, the
 scheduled `Naat Instagram Upload` task (see below) calls that same flag four
-times a day, so unattended posting DOES happen — one Short per trigger, with the
-shared cap preventing duplicates.
+times a day, so unattended posting DOES happen — triggers post at most one Short
+every 2 hours, up to the daily cap, and the others become successful no-ops
+because of the cap or the gap. Extra triggers give a failed run a chance to retry
+later in the day.
 
 Playwright is resolved from `D:/Projects/naat-collection/node_modules` via
 `NODE_PATH` (the browser is already installed there); no local copy is needed.
@@ -639,8 +748,8 @@ Playwright is resolved from `D:/Projects/naat-collection/node_modules` via
 | Task | When | What it runs | Log |
 |---|---|---|---|
 | `Naat Research Queue` | Logon + every 30 min | `run-queue-hidden.vbs` -> `scripts/process-queue.cjs` | `queue/logs/` |
-| `Naat Maintenance` | 00:01 + every 2 h retry | `run-maintenance-hidden.vbs` -> `scripts/daily-maintenance.cjs` (replacements, then custom-first YouTube Shorts) | `queue/logs/maintenance-<date>.log` |
-| `Naat Instagram Upload` | 10:00, 13:00, 16:00, 19:00 | `run-instagram-hidden.vbs` -> `scripts/instagram-daily.cjs` -> `instagram-reel-bot.cjs --upload --key=...` (one custom-first Short per trigger, shared 4/day cap) | `queue/logs/instagram-<date>.log` |
+| `Naat Maintenance` | 00:01 + every 2 h retry | `run-maintenance-hidden.vbs` -> `scripts/daily-maintenance.cjs` (replacements, then ranked/full-video/custom-first YouTube Shorts) | `queue/logs/maintenance-<date>.log` |
+| `Naat Instagram Upload` | 08:00, 12:00, 15:00, 19:00 | `run-instagram-hidden.vbs` -> `scripts/instagram-daily.cjs` -> `instagram-reel-bot.cjs --upload --key=...` (1 reel/2h, 12/day max, ranked/full-video/custom-first **main** Shorts; other triggers no-op) | `queue/logs/instagram-<date>.log` |
 
 Install or repair the tasks with:
 
@@ -669,22 +778,25 @@ node scripts/tasks.cjs add "another idea" --priority=low --notes="details"
 node scripts/tasks.cjs rm <id>
 ```
 
-The two original entries are complete:
+The original entries and their follow-ups are complete:
 
-- `instagram-reel-bot` — implemented above. It now uploads the Shorts that
-  already exist for YouTube (custom first, auto as fallback), posts both
-  channels to one account, and only posts with `--upload`.
+- `instagram-reel-bot` — implemented above. It uploads the main-channel Shorts
+  that already exist for YouTube (web rank, full video, custom, then auto) to
+  one account, never posts teenage Shorts, and only posts with `--upload`.
 - `shorts-cross-channel-sync` — the ✂ Make Short form has a default-ticked
   **Also queue on the other channel** checkbox. `POST /api/custom-short` accepts
   `syncOtherChannel`, enqueues a separate job for the sibling channel (main ↔
   teenage) with its own branded strip, and reports any channel skipped when no
   local video exists. Repeated submits reuse the same queue row.
+- `prefer-custom-shorts-over-auto-shorts-for-youtub` — the YouTube Shorts
+  uploader now uses the same ranked/full-video/custom-first ordering.
+- `web-priority-shorts` — the numeric **Rank** field on a Customs card sets a
+  persistent `shortRank` used by both selectors until the Short is uploaded or
+  posted on either platform; it is then cleared, the card shows **✓**, and the
+  rank controls are hidden. **Reset** also clears it. `View Short` opens in a
+  modal.
 
-Still planned:
-
-- `prefer-custom-shorts-over-auto-shorts-for-youtub` — apply the same custom-first
-  ordering to the YouTube Short uploader as well. The Instagram side already
-  follows it; the YouTube side is the remaining part.
+No backlog items remain in this list.
 
 New planned work can be added with `tasks.cjs add`. Nothing in the backlog runs
 automatically or makes external calls.
@@ -722,11 +834,11 @@ How it runs:
   `node scripts/queue.cjs set <id> pending`
 - uploads happen in the same run, right after the cut; each run also uploads any
   `done` job that still has no `youtubeUrl` (failed uploads retry automatically),
-  but never more than **3 main-channel uploads per calendar day** — once the
-  day's slots are used the run stops before cutting more video and keeps the
+  but never more than **1 main-channel upload per calendar day** — once the
+  day's slot is used the run stops before cutting more video and keeps the
   remaining jobs pending for tomorrow
 - the teenage-voice version is generated and uploaded right after the main
-  upload, under its **own 3-per-day budget**; when those slots are gone the
+  upload, under its **own 1-per-day budget**; when that slot is gone the
   teenage work is deferred (the MP4 stays on disk) while main uploads continue
 - source comments follow the same pattern but are **off unless**
   `NAAT_SOURCE_COMMENT=on`: posted right after the upload, and any `done` job
